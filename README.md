@@ -1,0 +1,107 @@
+# Cold Storage Temperature Monitoring System
+
+Đồ án môn **Lập Trình Mạng**: hệ thống giám sát nhiệt độ kho lạnh bằng Java.
+Các cảm biến giả lập gửi nhiệt độ/độ ẩm qua **TCP** về server; server lưu **PostgreSQL**, phát hiện bất thường và đẩy realtime lên **web dashboard** qua **WebSocket**.
+
+```
+Sensor Simulator --TCP:9000--> Server (ThreadPool) --> PostgreSQL
+                                  |
+                                  +-- REST + WebSocket :8080 --> Web Dashboard
+```
+
+## Cấu trúc repo
+
+```
+docs/        Đặc tả (nguồn chuẩn): PROTOCOL.md, API.md, DB_SCHEMA.md, CONVENTIONS.md
+server/      TCP server, alert engine, REST/WebSocket, Flyway migration
+simulator/   Giả lập n cảm biến (TCP client)
+web/         Dashboard (HTML/JS + Chart.js), server phục vụ như file tĩnh
+deploy/      docker-compose.yml, .env.example
+```
+
+## Yêu cầu cài đặt
+
+- JDK 17
+- Maven 3.9+
+- Docker Desktop (Docker Compose v2)
+- Git
+
+## Bắt đầu nhanh
+
+**1. Fork và clone**
+
+Fork repo trên GitHub, rồi clone **vào thư mục có tên tự đặt** (tên repo kết thúc bằng dấu chấm, trên Windows thư mục như vậy dễ lỗi):
+
+```bash
+git clone https://github.com/<tên-github-của-bạn>/Cold-Storage-Temperature-Monitoring-System..git cold-storage
+cd cold-storage
+git remote add upstream https://github.com/CALLMEKANEKI/Cold-Storage-Temperature-Monitoring-System..git
+```
+
+**2. Chạy PostgreSQL**
+
+```bash
+cd deploy
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
+docker compose up -d
+docker compose ps             # cột STATUS phải là "healthy"
+```
+
+Vào thử database:
+
+```bash
+docker exec -it coldstorage-postgres psql -U coldstorage -d coldstorage
+```
+
+Nếu cổng 5432 đã bị chiếm, đổi `POSTGRES_PORT` trong `deploy/.env`.
+
+**3. Build**
+
+```bash
+mvn -q verify                  # ở thư mục gốc repo
+```
+
+**4. Chạy (khung hiện chỉ in một dòng, chưa có chức năng)**
+
+```bash
+mvn -q -pl server exec:java
+mvn -q -pl simulator exec:java
+```
+
+Lệnh chạy đầy đủ sẽ được cập nhật khi server và simulator có code.
+
+## Cổng và biến môi trường
+
+Server đọc cấu hình từ **biến môi trường** (không tự đọc file `.env`). Khi chạy trong IDE, thêm các dòng `KEY=VALUE` trong `deploy/.env` vào mục Environment variables của Run Configuration.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `TCP_PORT` | `9000` | Cổng TCP cho sensor |
+| `HTTP_PORT` | `8080` | Cổng REST, WebSocket và dashboard |
+| `POSTGRES_HOST` | `localhost` | Host PostgreSQL |
+| `POSTGRES_PORT` | `5432` | Cổng PostgreSQL |
+| `POSTGRES_DB` | `coldstorage` | Tên database |
+| `POSTGRES_USER` | `coldstorage` | User database |
+| `POSTGRES_PASSWORD` | (bắt buộc) | Mật khẩu database |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | xem `.env.example` | Tài khoản admin, tự tạo lúc khởi động nếu bảng `users` trống |
+| `VIEWER_USERNAME`, `VIEWER_PASSWORD` | xem `.env.example` | Tài khoản viewer (tùy chọn) |
+| `JWT_SECRET` | (bắt buộc) | Khóa ký JWT |
+
+## Quy trình làm việc
+
+1. Nhận task trong Notion (chỉ nhận task có tên mình ở Assignee).
+2. Tạo nhánh từ `main` mới nhất: `feature/<module>-<mô-tả>`.
+3. Code, test, commit nhỏ.
+4. Push lên **fork** của bạn, mở Pull Request về `main` của repo gốc, điền PR template.
+5. Dán link PR vào task, đổi Status sang **Review**. Chỉ Lead merge.
+
+Quy ước chi tiết: [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md).
+
+## Tài liệu (nguồn chuẩn)
+
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): giao thức TCP sensor ↔ server
+- [`docs/API.md`](docs/API.md): REST + WebSocket cho dashboard
+- [`docs/DB_SCHEMA.md`](docs/DB_SCHEMA.md): thiết kế DB (migration Flyway nằm ở `server/src/main/resources/db/migration/`)
+- [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md): quy ước code và Git
+
+Spec đã chốt v1.0. Muốn đổi giao thức/API/schema phải tạo PR sửa file tương ứng trong `docs/` và báo cả nhóm.

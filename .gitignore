@@ -1,0 +1,26 @@
+# Build
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Môi trường / bí mật
+.env
+deploy/.env
+
+# Log, hệ điều hành
+*.log
+logs/
+.DS_Store
+Thumbs.db
+
+# Web
+node_modules/
+dist/
