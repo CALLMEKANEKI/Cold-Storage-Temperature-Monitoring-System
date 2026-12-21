@@ -1,9 +1,11 @@
 package com.coldstorage.server.tcp;
 
+import com.coldstorage.server.protocol.MessageParser;
+import com.coldstorage.server.protocol.MessageType;
+import com.coldstorage.server.protocol.MessageValidator;
+import com.coldstorage.server.protocol.ProtocolException;
+import com.coldstorage.server.protocol.ProtocolMessage;
 import com.coldstorage.server.repository.SensorAuthenticator;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
@@ -16,13 +18,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public final class ClientHandler implements Runnable {
@@ -31,8 +28,13 @@ public final class ClientHandler implements Runnable {
         LoggerFactory.getLogger(ClientHandler.class);
 
     private static final ObjectMapper MAPPER =
-        new ObjectMapper()
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        new ObjectMapper();
+
+    private static final MessageParser PARSER =
+        new MessageParser();
+
+    private static final MessageValidator VALIDATOR =
+        new MessageValidator();
 
     private static final int MAX_LINE_BYTES = 4096;
     private static final int AUTH_TIMEOUT_MS = 5000;
@@ -40,25 +42,41 @@ public final class ClientHandler implements Runnable {
     private static final int SESSION_TIMEOUT_MS = 30000;
     private static final int MAX_CONSECUTIVE_ERRORS = 10;
 
-    private static final Set<String> MESSAGE_TYPES = Set.of(
-        "AUTH", "AUTH_ACK", "SENSOR_DATA",
-        "HEARTBEAT", "ACK", "ERROR"
-    );
-
     private final Socket clientSocket;
     private final SensorAuthenticator sensorRepository;
+    private final ValidatedMessageHandler validatedMessageHandler;
 
-    private final long connectionStartedAt = System.nanoTime();
+    private String authenticatedSensorId;
+
+    private final long connectionStartedAt =
+        System.nanoTime();
 
     public ClientHandler(
         Socket clientSocket,
         SensorAuthenticator sensorRepository
     ) {
-        this.clientSocket = clientSocket;
-        this.sensorRepository = sensorRepository;
+        this(
+            clientSocket,
+            sensorRepository,
+            (sensorId, message) -> LOGGER.debug(
+                "Validated message received: {} from {}",
+                message.type(),
+                sensorId
+            )
+        );
     }
 
-     enum AuthResult {
+    public ClientHandler(
+        Socket clientSocket,
+        SensorAuthenticator sensorRepository,
+        ValidatedMessageHandler validatedMessageHandler
+    ) {
+        this.clientSocket = clientSocket;
+        this.sensorRepository = sensorRepository;
+        this.validatedMessageHandler = validatedMessageHandler;
+    }
+
+    enum MessageResult {
         SUCCESS,
         RETRY,
         CLOSE
@@ -74,16 +92,20 @@ public final class ClientHandler implements Runnable {
             OutputStream output = socket.getOutputStream()
         ) {
 
-            LOGGER.info("Client connected: {}",
-                socket.getRemoteSocketAddress());
+            LOGGER.info(
+                "Client connected: {}",
+                socket.getRemoteSocketAddress()
+            );
 
             ByteArrayOutputStream buffer =
                 new ByteArrayOutputStream();
 
-            boolean authenticated = false;
             int consecutiveErrors = 0;
 
             while (true) {
+
+                boolean authenticated =
+                    authenticatedSensorId != null;
 
                 if (!authenticated) {
 
@@ -94,22 +116,39 @@ public final class ClientHandler implements Runnable {
                         .toNanos(AUTH_TIMEOUT_MS) - elapsed;
 
                     if (remaining <= 0) {
-                        sendError(output, null, "TIMEOUT",
-                            "AUTH timeout", true);
+
+                        sendError(
+                            output,
+                            null,
+                            "TIMEOUT",
+                            "AUTH timeout",
+                            true
+                        );
+
                         return;
                     }
 
-                    socket.setSoTimeout((int) Math.max(1,
-                        TimeUnit.NANOSECONDS.toMillis(remaining)));
+                    socket.setSoTimeout((int) Math.max(
+                        1,
+                        TimeUnit.NANOSECONDS.toMillis(remaining)
+                    ));
                 }
 
                 int value;
 
                 try {
                     value = input.read();
+
                 } catch (SocketTimeoutException e) {
-                    sendError(output, null, "TIMEOUT",
-                        "Connection timeout", true);
+
+                    sendError(
+                        output,
+                        null,
+                        "TIMEOUT",
+                        "Connection timeout",
+                        true
+                    );
+
                     return;
                 }
 
@@ -119,50 +158,47 @@ public final class ClientHandler implements Runnable {
 
                 if (value == '\n') {
 
-                    LOGGER.debug("Received message: {} bytes",
-                        buffer.size());
+                    LOGGER.debug(
+                        "Received message: {} bytes",
+                        buffer.size()
+                    );
 
-                    if (!authenticated) {
+                    MessageResult result = handleMessage(
+                        buffer.toByteArray(),
+                        output
+                    );
 
-                        AuthResult result = handleAuth(
-                            buffer.toByteArray(), output
-                        );
+                    if (result == MessageResult.CLOSE) {
+                        return;
+                    }
 
-                        if (result == AuthResult.CLOSE) {
-                            return;
-                        }
+                    if (result == MessageResult.SUCCESS) {
 
-                        if (result == AuthResult.SUCCESS) {
+                        consecutiveErrors = 0;
 
-                            authenticated = true;
-                            consecutiveErrors = 0;
-
+                        if (!authenticated) {
                             socket.setSoTimeout(
                                 SESSION_TIMEOUT_MS
                             );
-
-                        } else {
-
-                            consecutiveErrors++;
-
-                            if (consecutiveErrors
-                                >= MAX_CONSECUTIVE_ERRORS) {
-
-                                sendError(output, null,
-                                    "TOO_MANY_ERRORS",
-                                    "Too many consecutive errors",
-                                    true);
-
-                                return;
-                            }
                         }
 
                     } else {
 
-                        // SENSOR_DATA and HEARTBEAT
-                        // will be implemented in subsequent tasks.
+                        consecutiveErrors++;
 
-                        LOGGER.debug("Authenticated message received");
+                        if (consecutiveErrors
+                            >= MAX_CONSECUTIVE_ERRORS) {
+
+                            sendError(
+                                output,
+                                null,
+                                "TOO_MANY_ERRORS",
+                                "Too many consecutive errors",
+                                true
+                            );
+
+                            return;
+                        }
                     }
 
                     buffer.reset();
@@ -171,12 +207,17 @@ public final class ClientHandler implements Runnable {
 
                     if (buffer.size() >= MAX_LINE_BYTES) {
 
-                        sendError(output, null,
+                        sendError(
+                            output,
+                            null,
                             "INVALID_MESSAGE",
                             "Message exceeds 4096 bytes",
-                            true);
+                            true
+                        );
 
-                        LOGGER.warn("Message exceeds maximum line size");
+                        LOGGER.warn(
+                            "Message exceeds maximum line size"
+                        );
 
                         return;
                     }
@@ -191,151 +232,120 @@ public final class ClientHandler implements Runnable {
 
         } finally {
 
-            LOGGER.info("Client disconnected: {}",
-                clientSocket.getRemoteSocketAddress());
+            LOGGER.info(
+                "Client disconnected: {}",
+                clientSocket.getRemoteSocketAddress()
+            );
         }
     }
 
-     AuthResult handleAuth(
+    MessageResult handleMessage(
         byte[] data,
         OutputStream output
     ) throws IOException {
 
-        JsonNode message;
+        ProtocolMessage message;
 
         try {
 
-            String json = StandardCharsets.UTF_8
-                .newDecoder()
-                .decode(ByteBuffer.wrap(data))
-                .toString();
+            message = PARSER.parse(data);
 
-            message = MAPPER.readTree(json);
+            message = VALIDATOR.validate(
+                message,
+                authenticatedSensorId != null,
+                Instant.now()
+            );
 
-        } catch (JsonProcessingException |
-                 CharacterCodingException e) {
+        } catch (ProtocolException e) {
 
-            sendError(output, null, "INVALID_JSON",
-                "Invalid JSON", false);
+            sendError(
+                output,
+                e.getRefId().orElse(null),
+                e.getCode().name(),
+                e.getMessage(),
+                e.isFatal()
+            );
 
-            return AuthResult.RETRY;
+            LOGGER.warn(
+                "Rejected message: {}",
+                e.getCode()
+            );
+
+            return e.isFatal()
+                ? MessageResult.CLOSE
+                : MessageResult.RETRY;
         }
 
-        if (message == null || message.isMissingNode()) {
-
-            sendError(output, null, "INVALID_JSON",
-                "Empty JSON message", false);
-
-            return AuthResult.RETRY;
+        if (message.type() == MessageType.AUTH) {
+            return authenticateSensor(message, output);
         }
 
-        String refId = message.path("id").isTextual()
-            ? message.path("id").asText()
-            : null;
+        // Validated business messages will be handled
+        // by subsequent repository and session tasks.
+        validatedMessageHandler.handle(
+            authenticatedSensorId,
+            message
+        );
 
-        if (!message.isObject()
-            || !message.path("v").isIntegralNumber()
-            || !message.path("v").canConvertToInt()
-            || !message.path("type").isTextual()
-            || refId == null
-            || !message.path("ts").isTextual()
-            || !message.path("payload").isObject()) {
+        return MessageResult.SUCCESS;
+    }
 
-            sendError(output, refId, "INVALID_MESSAGE",
-                "Invalid message envelope", false);
+    private MessageResult authenticateSensor(
+        ProtocolMessage message,
+        OutputStream output
+    ) throws IOException {
 
-            return AuthResult.RETRY;
-        }
+        String sensorId =
+            message.payload().path("sensorId").asText();
 
-        String timestamp = message.path("ts").asText();
+        String token =
+            message.payload().path("token").asText();
 
         try {
 
-            if (!timestamp.endsWith("Z")) {
-                throw new DateTimeParseException(
-                    "UTC timestamp required", timestamp, 0);
-            }
+            if (!sensorRepository.authenticate(
+                sensorId,
+                token
+            )) {
 
-            Instant.parse(timestamp);
-
-        } catch (DateTimeParseException e) {
-
-            sendError(output, refId, "INVALID_MESSAGE",
-                "Invalid timestamp format", false);
-
-            return AuthResult.RETRY;
-        }
-
-        if (message.path("v").asInt() != 1) {
-
-            sendError(output, refId, "UNSUPPORTED_VERSION",
-                "Unsupported protocol version", true);
-
-            return AuthResult.CLOSE;
-        }
-
-        String type = message.path("type").asText();
-
-        if (!MESSAGE_TYPES.contains(type)) {
-
-            sendError(output, refId, "UNKNOWN_TYPE",
-                "Unknown message type", false);
-
-            return AuthResult.RETRY;
-        }
-
-        if (!"AUTH".equals(type)) {
-
-            sendError(output, refId, "UNAUTHENTICATED",
-                "AUTH is required", true);
-
-            return AuthResult.CLOSE;
-        }
-
-        JsonNode payload = message.path("payload");
-
-        if (!payload.path("sensorId").isTextual()
-            || !payload.path("token").isTextual()
-            || payload.path("sensorId").asText().length() > 32
-            || (payload.has("client")
-            && !payload.path("client").isTextual())) {
-
-            sendError(output, refId, "INVALID_MESSAGE",
-                "Invalid AUTH payload", false);
-
-            return AuthResult.RETRY;
-        }
-
-        String sensorId = payload.path("sensorId").asText();
-        String token = payload.path("token").asText();
-
-        try {
-
-            if (!sensorRepository.authenticate(sensorId, token)) {
-
-                sendError(output, refId, "AUTH_FAILED",
-                    "Authentication failed", true);
+                sendError(
+                    output,
+                    message.id(),
+                    "AUTH_FAILED",
+                    "Authentication failed",
+                    true
+                );
 
                 LOGGER.warn("Sensor authentication failed");
 
-                return AuthResult.CLOSE;
+                return MessageResult.CLOSE;
             }
 
         } catch (SQLException e) {
 
             LOGGER.error("Database authentication error", e);
 
-            sendError(output, refId, "INTERNAL_ERROR",
-                "Database error", false);
+            sendError(
+                output,
+                message.id(),
+                "INTERNAL_ERROR",
+                "Database error",
+                false
+            );
 
-            return AuthResult.RETRY;
+            return MessageResult.RETRY;
         }
 
-        sendAuthAck(output, refId);
+        sendAuthAck(output, message.id());
 
-        LOGGER.info("Sensor authenticated: {}", sensorId);
+        authenticatedSensorId = sensorId;
 
-        return AuthResult.SUCCESS;
+        LOGGER.info(
+            "Sensor authenticated: {}",
+            sensorId
+        );
+
+        return MessageResult.SUCCESS;
     }
 
     private void sendAuthAck(
@@ -353,8 +363,16 @@ public final class ClientHandler implements Runnable {
 
         payload.put("refId", refId);
         payload.put("status", "OK");
-        payload.put("heartbeatIntervalMs", HEARTBEAT_INTERVAL_MS);
-        payload.put("sessionTimeoutMs", SESSION_TIMEOUT_MS);
+
+        payload.put(
+            "heartbeatIntervalMs",
+            HEARTBEAT_INTERVAL_MS
+        );
+
+        payload.put(
+            "sessionTimeoutMs",
+            SESSION_TIMEOUT_MS
+        );
 
         sendResponse(output, response);
     }
