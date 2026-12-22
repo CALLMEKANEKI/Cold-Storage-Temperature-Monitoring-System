@@ -156,6 +156,7 @@ sequenceDiagram
 4. `v == 1` (`UNSUPPORTED_VERSION`).
 5. `type` hợp lệ (`UNKNOWN_TYPE`).
 6. Phiên đã xác thực, trừ message `AUTH` (`UNAUTHENTICATED`).
+   **6b.** Phiên đã xác thực nhưng message là `AUTH` lặp lại, hoặc type chỉ do server gửi (`AUTH_ACK`, `ACK`, `ERROR`): trả `INVALID_MESSAGE` (non-fatal), không đổi trạng thái phiên. Lỗi này vẫn được tính vào bộ đếm lỗi non-fatal liên tiếp (`TOO_MANY_ERRORS`).
 7. Validate `payload` theo từng type: sai kiểu/thiếu là `INVALID_MESSAGE`, ngoài dải là `VALUE_OUT_OF_RANGE`.
 8. `ts` của `SENSOR_DATA` nằm trong cửa sổ cho phép (`INVALID_TIMESTAMP`).
 
@@ -202,3 +203,12 @@ Chỉ đánh giá ngưỡng cho số đo có `ts` trong 60 giây gần nhất (t
 | 10 | `S-001` (max = −15) gửi 2 số đo liên tiếp `-12.5` | `ACK` ×2, alert `HIGH_TEMP` sinh sau số đo thứ 2, severity `WARNING` |
 | 11 | Sau #10 gửi `-15.6` | `ACK`, alert `HIGH_TEMP` chuyển `RESOLVED` (`-15.6 <= -15 − 0.5`) |
 | 12 | Im lặng 30 giây | Đóng kết nối, sensor `OFFLINE`, alert `SENSOR_OFFLINE` |
+| 13 | `AUTH` lần hai trong cùng phiên đã xác thực | `ERROR INVALID_MESSAGE`, non-fatal, phiên vẫn dùng được |
+| 14 | Client đã xác thực gửi type `ACK` | `ERROR INVALID_MESSAGE`, non-fatal |
+
+## 11. Lịch sử thay đổi
+
+| Version | Ngày | Nội dung |
+|---|---|---|
+| 1.0 | 18/12/2026 | Bản đầu tiên, đã chốt |
+| 1.0.2 | 22/12/2026 | Bổ sung quy tắc xử lý AUTH lặp lại và message chỉ dành cho server; bổ sung test vector 13 và 14 |

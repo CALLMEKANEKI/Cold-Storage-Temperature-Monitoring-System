@@ -32,7 +32,7 @@ class ClientHandlerTest {
             createMessage(1, "AUTH", "S-001", "test-token")
         );
 
-        assertEquals(ClientHandler.AuthResult.SUCCESS,
+        assertEquals(ClientHandler.MessageResult.SUCCESS,
             response.result());
 
         assertEquals("AUTH_ACK",
@@ -118,8 +118,8 @@ class ClientHandlerTest {
             ClientHandler handler =
                 new ClientHandler(socket, AUTHENTICATOR);
 
-            ClientHandler.AuthResult result =
-                handler.handleAuth(
+            ClientHandler.MessageResult result =
+                handler.handleMessage(
                     message.getBytes(StandardCharsets.UTF_8),
                     output
                 );
@@ -174,20 +174,20 @@ class ClientHandlerTest {
 
             assertTrue(payload.path("fatal").asBoolean());
 
-            assertEquals(ClientHandler.AuthResult.CLOSE,
+            assertEquals(ClientHandler.MessageResult.CLOSE,
                 response.result());
 
         } else {
 
             assertFalse(payload.path("fatal").asBoolean());
 
-            assertEquals(ClientHandler.AuthResult.RETRY,
+            assertEquals(ClientHandler.MessageResult.RETRY,
                 response.result());
         }
     }
 
     private record TestResponse(
-        ClientHandler.AuthResult result,
+        ClientHandler.MessageResult result,
         JsonNode json
     ) {
     }
