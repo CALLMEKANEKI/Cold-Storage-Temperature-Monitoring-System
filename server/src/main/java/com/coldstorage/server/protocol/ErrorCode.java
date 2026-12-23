@@ -1,0 +1,16 @@
+package com.coldstorage.server.protocol;
+
+public enum ErrorCode {
+    INVALID_JSON,
+    INVALID_MESSAGE,
+    UNSUPPORTED_VERSION,
+    UNKNOWN_TYPE,
+    UNAUTHENTICATED,
+    AUTH_FAILED,
+    VALUE_OUT_OF_RANGE,
+    INVALID_TIMESTAMP,
+    RATE_LIMITED,
+    TIMEOUT,
+    TOO_MANY_ERRORS,
+    INTERNAL_ERROR
+}

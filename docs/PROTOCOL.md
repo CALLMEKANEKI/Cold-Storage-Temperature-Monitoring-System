@@ -152,11 +152,12 @@ sequenceDiagram
 
 1. Độ dài dòng ≤ 4096 byte.
 2. Parse JSON (`INVALID_JSON`).
-3. Có `v`, `type`, `id`, `ts`, `payload` (object) (`INVALID_MESSAGE`).
+3. Có `v` (số nguyên), `type` (chuỗi), `id` (chuỗi), `ts` (chuỗi), `payload` (object); sai: `INVALID_MESSAGE`.
 4. `v == 1` (`UNSUPPORTED_VERSION`).
 5. `type` hợp lệ (`UNKNOWN_TYPE`).
 6. Phiên đã xác thực, trừ message `AUTH` (`UNAUTHENTICATED`).
-7. Validate `payload` theo từng type: sai kiểu/thiếu là `INVALID_MESSAGE`, ngoài dải là `VALUE_OUT_OF_RANGE`.
+   **6b.** Phiên đã xác thực nhưng message là `AUTH` lặp lại, hoặc type chỉ do server gửi (`AUTH_ACK`, `ACK`, `ERROR`): trả `INVALID_MESSAGE` (non-fatal), không đổi trạng thái phiên. Lỗi này vẫn được tính vào bộ đếm lỗi non-fatal liên tiếp (`TOO_MANY_ERRORS`).
+7. Validate `payload` theo từng type: sai kiểu/thiếu là `INVALID_MESSAGE`, ngoài dải là `VALUE_OUT_OF_RANGE`. `ts` phải là chuỗi ISO-8601 UTC hợp lệ; sai: `INVALID_MESSAGE`.
 8. `ts` của `SENSOR_DATA` nằm trong cửa sổ cho phép (`INVALID_TIMESTAMP`).
 
 Bản ghi trùng `(sensorId, ts)`: bỏ qua việc lưu (DB dùng `ON CONFLICT DO NOTHING`) nhưng vẫn trả `ACK`.
@@ -202,3 +203,15 @@ Chỉ đánh giá ngưỡng cho số đo có `ts` trong 60 giây gần nhất (t
 | 10 | `S-001` (max = −15) gửi 2 số đo liên tiếp `-12.5` | `ACK` ×2, alert `HIGH_TEMP` sinh sau số đo thứ 2, severity `WARNING` |
 | 11 | Sau #10 gửi `-15.6` | `ACK`, alert `HIGH_TEMP` chuyển `RESOLVED` (`-15.6 <= -15 − 0.5`) |
 | 12 | Im lặng 30 giây | Đóng kết nối, sensor `OFFLINE`, alert `SENSOR_OFFLINE` |
+| 13 | `AUTH` lần hai trong cùng phiên đã xác thực | `ERROR INVALID_MESSAGE`, non-fatal, phiên vẫn dùng được |
+| 14 | Client đã xác thực gửi type `ACK` | `ERROR INVALID_MESSAGE`, non-fatal |
+| 15 | `"v":2`, `"type":"FOO"`, `"ts":"invalid-time"` | `ERROR UNSUPPORTED_VERSION`, fatal |
+| 16 | Phiên đã xác thực gửi `SENSOR_DATA` với `"temperature":75` và `ts` cách hiện tại 2 giờ | `ERROR VALUE_OUT_OF_RANGE`, non-fatal |
+
+## 11. Lịch sử thay đổi
+
+| Version | Ngày | Nội dung |
+|---|---|---|
+| 1.0 | 18/12/2026 | Bản đầu tiên, đã chốt |
+| 1.0.2 | 22/12/2026 | Bổ sung quy tắc xử lý AUTH lặp lại và message chỉ dành cho server; bổ sung test vector 13 và 14 |
+| 1.0.3 | 23/12/2026 | Làm rõ thứ tự validate envelope, version, type, xác thực, payload và timestamp; bổ sung test vector 15 và 16; không đổi giao thức |
