@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 
 public final class MessageValidator {
 
@@ -26,7 +27,7 @@ public final class MessageValidator {
     private static final long MAX_FUTURE_SECONDS = 300;
 
     public ProtocolMessage validate(
-        ProtocolMessage message,
+        ParsedMessage message,
         boolean authenticated,
         Instant now
     ) throws ProtocolException {
@@ -43,25 +44,40 @@ public final class MessageValidator {
             );
         }
 
-        // Step 7: Validate payload by message type
-        return switch (message.type()) {
-            case AUTH -> {
-                if (authenticated) {
-                    throw error(
-                        message,
-                        ErrorCode.INVALID_MESSAGE,
-                        "AUTH must be the first message"
-                    );
-                }
+        // Step 6b: Reject repeated AUTH
+        if (authenticated
+            && message.type() == MessageType.AUTH) {
 
-                validateAuth(message);
-                yield message;
-            }
+            throw error(
+                message,
+                ErrorCode.INVALID_MESSAGE,
+                "AUTH must be the first message"
+            );
+        }
+
+        // Step 6b: Reject server-only message types
+        if (message.type() == MessageType.AUTH_ACK
+            || message.type() == MessageType.ACK
+            || message.type() == MessageType.ERROR) {
+
+            throw error(
+                message,
+                ErrorCode.INVALID_MESSAGE,
+                "Message type is not allowed from client"
+            );
+        }
+
+        // Step 7: Validate payload by message type
+        switch (message.type()) {
+
+            case AUTH -> validateAuth(message);
 
             case SENSOR_DATA ->
-                validateSensorData(message, now);
+                validateSensorData(message);
 
-            case HEARTBEAT -> message;
+            case HEARTBEAT -> {
+                // No additional payload fields required
+            }
 
             case AUTH_ACK, ACK, ERROR ->
                 throw error(
@@ -69,10 +85,44 @@ public final class MessageValidator {
                     ErrorCode.INVALID_MESSAGE,
                     "Message type is not allowed from client"
                 );
-        };
+        }
+
+        // Step 7: Validate timestamp format
+        Instant timestamp = parseTimestamp(message);
+
+        JsonNode payload = message.payload();
+
+        // Step 8: Validate SENSOR_DATA timestamp window
+        if (message.type() == MessageType.SENSOR_DATA) {
+
+            validateTimestampWindow(
+                message,
+                timestamp,
+                now
+            );
+
+            // Apply default doorOpen value
+            if (!payload.has("doorOpen")) {
+
+                ObjectNode normalizedPayload =
+                    payload.deepCopy();
+
+                normalizedPayload.put("doorOpen", false);
+
+                payload = normalizedPayload;
+            }
+        }
+
+        return new ProtocolMessage(
+            message.version(),
+            message.type(),
+            message.id(),
+            timestamp,
+            payload
+        );
     }
 
-    private void validateAuth(ProtocolMessage message)
+    private void validateAuth(ParsedMessage message)
         throws ProtocolException {
 
         JsonNode payload = message.payload();
@@ -92,9 +142,8 @@ public final class MessageValidator {
         }
     }
 
-    private ProtocolMessage validateSensorData(
-        ProtocolMessage message,
-        Instant now
+    private void validateSensorData(
+        ParsedMessage message
     ) throws ProtocolException {
 
         JsonNode payload = message.payload();
@@ -143,13 +192,51 @@ public final class MessageValidator {
                 );
             }
         }
+    }
 
-        // Step 8: Validate measurement timestamp
-        Instant oldest = now.minusSeconds(MAX_PAST_SECONDS);
-        Instant newest = now.plusSeconds(MAX_FUTURE_SECONDS);
+    private Instant parseTimestamp(
+        ParsedMessage message
+    ) throws ProtocolException {
 
-        if (message.ts().isBefore(oldest)
-            || message.ts().isAfter(newest)) {
+        String timestamp = message.ts();
+
+        try {
+
+            if (!timestamp.endsWith("Z")) {
+
+                throw new DateTimeParseException(
+                    "UTC timestamp required",
+                    timestamp,
+                    0
+                );
+            }
+
+            return Instant.parse(timestamp);
+
+        } catch (DateTimeParseException e) {
+
+            throw error(
+                message,
+                ErrorCode.INVALID_MESSAGE,
+                "Invalid timestamp format"
+            );
+        }
+    }
+
+    private void validateTimestampWindow(
+        ParsedMessage message,
+        Instant timestamp,
+        Instant now
+    ) throws ProtocolException {
+
+        Instant oldest =
+            now.minusSeconds(MAX_PAST_SECONDS);
+
+        Instant newest =
+            now.plusSeconds(MAX_FUTURE_SECONDS);
+
+        if (timestamp.isBefore(oldest)
+            || timestamp.isAfter(newest)) {
 
             throw error(
                 message,
@@ -157,29 +244,10 @@ public final class MessageValidator {
                 "Timestamp is outside the allowed range"
             );
         }
-
-        // Apply default doorOpen value
-        if (!payload.has("doorOpen")) {
-
-            ObjectNode normalizedPayload =
-                payload.deepCopy();
-
-            normalizedPayload.put("doorOpen", false);
-
-            return new ProtocolMessage(
-                message.version(),
-                message.type(),
-                message.id(),
-                message.ts(),
-                normalizedPayload
-            );
-        }
-
-        return message;
     }
 
     private ProtocolException error(
-        ProtocolMessage message,
+        ParsedMessage message,
         ErrorCode code,
         String description
     ) {
