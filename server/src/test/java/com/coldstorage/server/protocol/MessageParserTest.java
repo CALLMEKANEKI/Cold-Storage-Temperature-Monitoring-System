@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,14 +19,15 @@ class MessageParserTest {
 
     @Test
     void parsesValidAuth() throws ProtocolException {
-        ProtocolMessage message = parse(VALID_AUTH);
+
+        ParsedMessage message = parse(VALID_AUTH);
 
         assertEquals(1, message.version());
         assertEquals(MessageType.AUTH, message.type());
         assertEquals("1", message.id());
 
         assertEquals(
-            Instant.parse("2026-12-21T08:30:00Z"),
+            "2026-12-21T08:30:00Z",
             message.ts()
         );
 
@@ -39,6 +39,7 @@ class MessageParserTest {
 
     @Test
     void rejectsInvalidJson() {
+
         assertError(
             "hello",
             ErrorCode.INVALID_JSON,
@@ -49,6 +50,7 @@ class MessageParserTest {
 
     @Test
     void rejectsEmptyMessage() {
+
         assertError(
             "",
             ErrorCode.INVALID_JSON,
@@ -59,6 +61,7 @@ class MessageParserTest {
 
     @Test
     void rejectsInvalidUtf8() {
+
         byte[] invalidUtf8 = {
             (byte) 0xC3,
             (byte) 0x28
@@ -79,6 +82,7 @@ class MessageParserTest {
 
     @Test
     void rejectsTrailingJson() {
+
         assertError(
             VALID_AUTH + "{}",
             ErrorCode.INVALID_JSON,
@@ -89,6 +93,7 @@ class MessageParserTest {
 
     @Test
     void rejectsMissingId() {
+
         String message = VALID_AUTH.replace(
             "\"id\":\"1\",",
             ""
@@ -104,6 +109,7 @@ class MessageParserTest {
 
     @Test
     void rejectsVersionAsString() {
+
         String message = VALID_AUTH.replace(
             "\"v\":1",
             "\"v\":\"1\""
@@ -118,22 +124,22 @@ class MessageParserTest {
     }
 
     @Test
-    void rejectsInvalidTimestampFormat() {
+    void preservesInvalidTimestampForValidation()
+        throws ProtocolException {
+
         String message = VALID_AUTH.replace(
             "2026-12-21T08:30:00Z",
             "invalid-time"
         );
 
-        assertError(
-            message,
-            ErrorCode.INVALID_MESSAGE,
-            false,
-            "1"
-        );
+        ParsedMessage parsed = parse(message);
+
+        assertEquals("invalid-time", parsed.ts());
     }
 
     @Test
     void rejectsUnsupportedVersion() {
+
         String message = VALID_AUTH.replace(
             "\"v\":1",
             "\"v\":2"
@@ -149,6 +155,7 @@ class MessageParserTest {
 
     @Test
     void rejectsUnknownMessageType() {
+
         String message = VALID_AUTH.replace(
             "\"type\":\"AUTH\"",
             "\"type\":\"FOO\""
@@ -183,6 +190,7 @@ class MessageParserTest {
 
     @Test
     void rejectsMessageOver4096Bytes() {
+
         String message = VALID_AUTH + " ".repeat(
             4097 - VALID_AUTH.length()
         );
@@ -203,7 +211,7 @@ class MessageParserTest {
             {"v":1,"type":"SENSOR_DATA","id":"2","ts":"2026-12-21T08:30:02Z","payload":{"temperature":-18.1234567890123456789}}
             """.strip();
 
-        ProtocolMessage message = parse(json);
+        ParsedMessage message = parse(json);
 
         assertEquals(
             new BigDecimal("-18.1234567890123456789"),
@@ -213,7 +221,7 @@ class MessageParserTest {
         );
     }
 
-    private ProtocolMessage parse(String json)
+    private ParsedMessage parse(String json)
         throws ProtocolException {
 
         return parser.parse(

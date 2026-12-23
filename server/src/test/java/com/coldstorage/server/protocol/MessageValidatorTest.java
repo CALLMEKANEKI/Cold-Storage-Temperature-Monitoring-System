@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,8 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessageValidatorTest {
 
+    private static final Clock CLOCK = Clock.fixed(
+        Instant.parse("2026-12-21T08:30:00Z"),
+        ZoneOffset.UTC
+    );
+
     private static final Instant NOW =
-        Instant.parse("2026-12-21T08:30:00Z");
+        CLOCK.instant();
 
     private final MessageParser parser = new MessageParser();
 
@@ -380,9 +387,13 @@ class MessageValidatorTest {
 
         String json = """
             {"v":1,"type":"%s","id":"2","ts":"%s","payload":%s}
-            """.formatted(type.name(), timestamp, payload.strip());
+            """.formatted(
+            type.name(),
+            timestamp,
+            payload.strip()
+        );
 
-        ProtocolMessage message = parser.parse(
+        ParsedMessage message = parser.parse(
             json.strip().getBytes(StandardCharsets.UTF_8)
         );
 

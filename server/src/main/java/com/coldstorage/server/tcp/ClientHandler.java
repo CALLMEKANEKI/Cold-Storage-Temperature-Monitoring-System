@@ -19,7 +19,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.sql.SQLException;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.concurrent.TimeUnit;
 
 public final class ClientHandler implements Runnable {
@@ -45,6 +45,7 @@ public final class ClientHandler implements Runnable {
     private final Socket clientSocket;
     private final SensorAuthenticator sensorRepository;
     private final ValidatedMessageHandler validatedMessageHandler;
+    private final Clock clock;
 
     private String authenticatedSensorId;
 
@@ -71,9 +72,24 @@ public final class ClientHandler implements Runnable {
         SensorAuthenticator sensorRepository,
         ValidatedMessageHandler validatedMessageHandler
     ) {
+        this(
+            clientSocket,
+            sensorRepository,
+            validatedMessageHandler,
+            Clock.systemUTC()
+        );
+    }
+
+    public ClientHandler(
+        Socket clientSocket,
+        SensorAuthenticator sensorRepository,
+        ValidatedMessageHandler validatedMessageHandler,
+        Clock clock
+    ) {
         this.clientSocket = clientSocket;
         this.sensorRepository = sensorRepository;
         this.validatedMessageHandler = validatedMessageHandler;
+        this.clock = clock;
     }
 
     enum MessageResult {
@@ -248,12 +264,10 @@ public final class ClientHandler implements Runnable {
 
         try {
 
-            message = PARSER.parse(data);
-
             message = VALIDATOR.validate(
-                message,
+                PARSER.parse(data),
                 authenticatedSensorId != null,
-                Instant.now()
+                clock.instant()
             );
 
         } catch (ProtocolException e) {
@@ -357,7 +371,7 @@ public final class ClientHandler implements Runnable {
 
         response.put("v", 1);
         response.put("type", "AUTH_ACK");
-        response.put("ts", Instant.now().toString());
+        response.put("ts", clock.instant().toString());
 
         ObjectNode payload = response.putObject("payload");
 
@@ -389,7 +403,7 @@ public final class ClientHandler implements Runnable {
 
         response.put("v", 1);
         response.put("type", "ERROR");
-        response.put("ts", Instant.now().toString());
+        response.put("ts", clock.instant().toString());
 
         ObjectNode payload = response.putObject("payload");
 

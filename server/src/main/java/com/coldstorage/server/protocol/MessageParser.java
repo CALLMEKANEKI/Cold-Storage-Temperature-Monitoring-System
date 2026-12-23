@@ -5,11 +5,10 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 
 public final class MessageParser {
 
@@ -25,7 +24,7 @@ public final class MessageParser {
                 DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
             );
 
-    public ProtocolMessage parse(byte[] data)
+    public ParsedMessage parse(byte[] data)
         throws ProtocolException {
 
         // Step 1: Validate message length
@@ -69,14 +68,13 @@ public final class MessageParser {
             );
         }
 
-        // Step 3: Validate envelope
+        // Step 3: Validate envelope field types
         String refId = message.path("id").isTextual()
             ? message.path("id").asText()
             : null;
 
         if (!message.isObject()
             || !message.path("v").isIntegralNumber()
-            || !message.path("v").canConvertToInt()
             || !message.path("type").isTextual()
             || refId == null
             || !message.path("ts").isTextual()
@@ -90,33 +88,10 @@ public final class MessageParser {
             );
         }
 
-        String timestamp = message.path("ts").asText();
-        Instant ts;
-
-        try {
-            if (!timestamp.endsWith("Z")) {
-                throw new DateTimeParseException(
-                    "UTC timestamp required",
-                    timestamp,
-                    0
-                );
-            }
-
-            ts = Instant.parse(timestamp);
-
-        } catch (DateTimeParseException e) {
-            throw new ProtocolException(
-                ErrorCode.INVALID_MESSAGE,
-                "Invalid timestamp format",
-                refId,
-                false
-            );
-        }
-
         // Step 4: Validate protocol version
-        int version = message.path("v").asInt();
+        if (!BigInteger.valueOf(PROTOCOL_VERSION)
+            .equals(message.path("v").bigIntegerValue())) {
 
-        if (version != PROTOCOL_VERSION) {
             throw new ProtocolException(
                 ErrorCode.UNSUPPORTED_VERSION,
                 "Unsupported protocol version",
@@ -124,6 +99,8 @@ public final class MessageParser {
                 true
             );
         }
+
+        int version = PROTOCOL_VERSION;
 
         // Step 5: Validate message type
         MessageType type;
@@ -142,11 +119,11 @@ public final class MessageParser {
             );
         }
 
-        return new ProtocolMessage(
+        return new ParsedMessage(
             version,
             type,
             refId,
-            ts,
+            message.path("ts").asText(),
             message.path("payload")
         );
     }

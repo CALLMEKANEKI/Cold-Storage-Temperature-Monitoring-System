@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.time.Clock;
+import java.time.ZoneOffset;
 
 import com.coldstorage.server.protocol.ProtocolMessage;
 import java.util.concurrent.BlockingQueue;
@@ -32,6 +34,10 @@ class ClientHandlerIntegrationTest {
 
     private static final ObjectMapper MAPPER =
         new ObjectMapper();
+    private static final Clock CLOCK = Clock.fixed(
+        Instant.parse("2026-12-23T08:00:00Z"),
+        ZoneOffset.UTC
+    );
 
     private static final SensorAuthenticator AUTHENTICATOR =
         (sensorId, token) ->
@@ -51,7 +57,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "SENSOR_DATA",
                     "2",
-                    Instant.now(),
+                        CLOCK.instant(),
                     """
                     {"temperature":"abc"}
                     """
@@ -69,7 +75,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "SENSOR_DATA",
                     "3",
-                    Instant.now(),
+                        CLOCK.instant(),
                     """
                     {"temperature":75}
                     """
@@ -97,7 +103,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "SENSOR_DATA",
                     "2",
-                    Instant.now().minusSeconds(7200),
+                        CLOCK.instant().minusSeconds(7200),
                     """
                     {"temperature":-18.4}
                     """
@@ -125,7 +131,7 @@ class ClientHandlerIntegrationTest {
                     2,
                     "HEARTBEAT",
                     "2",
-                    Instant.now(),
+                        CLOCK.instant(),
                     "{}"
                 )
             );
@@ -193,7 +199,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "HEARTBEAT",
                     "2",
-                    Instant.now(),
+                        CLOCK.instant(),
                     "{}"
                 )
             );
@@ -211,7 +217,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "FOO",
                     "3",
-                    Instant.now(),
+                        CLOCK.instant(),
                     "{}"
                 )
             );
@@ -270,7 +276,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "AUTH",
                     "2",
-                    Instant.now(),
+                        CLOCK.instant(),
                     """
                     {"sensorId":"S-002","token":"wrong-token"}
                     """
@@ -288,7 +294,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "SENSOR_DATA",
                     "3",
-                    Instant.now(),
+                        CLOCK.instant(),
                     """
                     {"temperature":"abc"}
                     """
@@ -324,7 +330,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         type,
                         String.valueOf(id++),
-                        Instant.now(),
+                            CLOCK.instant(),
                         "{}"
                     )
                 );
@@ -353,7 +359,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         "AUTH",
                         String.valueOf(i + 2),
-                        Instant.now(),
+                            CLOCK.instant(),
                         """
                         {"sensorId":"S-001","token":"test-token"}
                         """
@@ -372,7 +378,7 @@ class ClientHandlerIntegrationTest {
                     1,
                     "ACK",
                     "11",
-                    Instant.now(),
+                        CLOCK.instant(),
                     "{}"
                 )
             );
@@ -437,7 +443,7 @@ class ClientHandlerIntegrationTest {
                 1,
                 "AUTH",
                 "1",
-                Instant.now(),
+                    CLOCK.instant(),
                 """
                 {"sensorId":"S-001","token":"test-token"}
                 """
@@ -542,7 +548,8 @@ class ClientHandlerIntegrationTest {
                 new ClientHandler(
                     accepted,
                     AUTHENTICATOR,
-                    messageHandler
+                    messageHandler,
+                    CLOCK
                 )
             );
 
@@ -619,7 +626,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         "SENSOR_DATA",
                         "2",
-                        Instant.now(),
+                            CLOCK.instant(),
                         """
                         {"temperature":75}
                         """
@@ -637,7 +644,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         "SENSOR_DATA",
                         "3",
-                        Instant.now(),
+                            CLOCK.instant(),
                         """
                         {"temperature":-18.4}
                         """
@@ -681,7 +688,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         "AUTH",
                         "2",
-                        Instant.now(),
+                            CLOCK.instant(),
                         """
                         {"sensorId":"S-002","token":"wrong-token"}
                         """
@@ -699,7 +706,7 @@ class ClientHandlerIntegrationTest {
                         1,
                         "HEARTBEAT",
                         "3",
-                        Instant.now(),
+                            CLOCK.instant(),
                         "{}"
                     )
                 );
