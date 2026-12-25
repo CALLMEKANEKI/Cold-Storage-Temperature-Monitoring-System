@@ -30,6 +30,16 @@ public final class SensorDetailView {
 
     public VBox getRoot() { return root; }
 
+    /** Được gọi khi nhấn đúp một dòng sensor ở Dashboard (Stitch 02). */
+    public void selectSensor(String sensorId) {
+        if (sensorId == null) return;
+        if (!sensorBox.getItems().contains(sensorId)) {
+            try { api.sensors().forEach(s -> sensorBox.getItems().add(s.id())); } catch (Exception ignored) {}
+        }
+        sensorBox.setValue(sensorId);
+        load();
+    }
+
     public void load() {
         try {
             if (sensorBox.getItems().isEmpty()) api.sensors().forEach(s -> sensorBox.getItems().add(s.id()));
