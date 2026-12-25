@@ -86,17 +86,35 @@ public final class FakeDashboardApi implements DashboardApi {
         scheduler.scheduleAtFixedRate(this::tickStatus,15,30,TimeUnit.SECONDS);}
     @Override public void stopRealtime(){running=false;}
     @Override public void close(){stopRealtime();scheduler.shutdownNow();}
-    private synchronized void tickReading(){if(!running)return;List<Sensor> online=sensors.stream().filter(s->s.status()==Sensor.Status.ONLINE).toList();if(online.isEmpty())return;
+    synchronized void tickReading(){if(!running)return;List<Sensor> online=sensors.stream().filter(s->s.status()==Sensor.Status.ONLINE&&s.latestReading()!=null).toList();if(online.isEmpty())return;
         Sensor s=online.get(random.nextInt(online.size()));double base=s.latestReading().temperature();
         double v=base+(random.nextDouble()-0.5)*0.6;Reading r=new Reading(Math.round(v*10)/10.0,Math.round((55+random.nextDouble()*20)*10)/10.0,random.nextDouble()<0.05,Instant.now());
         for(int i=0;i<sensors.size();i++) if(sensors.get(i).id().equals(s.id())) sensors.set(i,sensors.get(i).withLatestReading(r));
         RealtimeEvents.ReadingNew ev=new RealtimeEvents.ReadingNew(s.id(),r.temperature(),r.humidity(),r.doorOpen(),r.measuredAt());
         scheduler.execute(()->onReading.accept(ev));
-        if(random.nextDouble()<0.08){Alert a=new Alert(nextAlertId++,s.id(),Alert.Type.HIGH_TEMP,Alert.Severity.WARNING,Alert.Status.ACTIVE,
-            s.id()+": "+r.temperature()+"°C vượt ngưỡng",null,r.temperature(),s.threshold().maxTemp(),Instant.now(),null,null,null);
+        // Chỉ sinh cảnh báo khi THẬT sự vượt ngưỡng và chưa có cảnh báo ACTIVE cùng loại cho sensor đó (tránh spam như bản trước).
+        Alert.Type type = r.temperature() > s.threshold().maxTemp() ? Alert.Type.HIGH_TEMP
+                        : r.temperature() < s.threshold().minTemp() ? Alert.Type.LOW_TEMP : null;
+        if(type!=null && alerts.stream().noneMatch(a->a.sensorId().equals(s.id())&&a.type()==type&&a.status()==Alert.Status.ACTIVE)){
+            double ng = type==Alert.Type.HIGH_TEMP ? s.threshold().maxTemp() : s.threshold().minTemp();
+            Alert.Severity sev = Math.abs(r.temperature()-ng) > 2 ? Alert.Severity.CRITICAL : Alert.Severity.WARNING;
+            String msg = type==Alert.Type.HIGH_TEMP
+                ? s.id()+": "+r.temperature()+"°C vượt ngưỡng tối đa "+ng+"°C"
+                : s.id()+": "+r.temperature()+"°C dưới ngưỡng tối thiểu "+ng+"°C";
+            Alert a=new Alert(nextAlertId++,s.id(),type,sev,Alert.Status.ACTIVE,msg,null,r.temperature(),ng,Instant.now(),null,null,null);
             alerts.add(0,a);scheduler.execute(()->onRaised.accept(a));}}
-    private synchronized void tickStatus(){if(!running)return;Sensor s=sensors.get(random.nextInt(sensors.size()));
+    synchronized void tickStatus(){if(!running)return;
+        if(random.nextDouble() > 0.2) return; // chỉ thỉnh thoảng đổi trạng thái, tránh nhấp nháy liên tục
+        Sensor s=sensors.get(random.nextInt(sensors.size()));
         Sensor.Status ns=s.status()==Sensor.Status.ONLINE?Sensor.Status.OFFLINE:Sensor.Status.ONLINE;
         for(int i=0;i<sensors.size();i++) if(sensors.get(i).id().equals(s.id())) sensors.set(i,sensors.get(i).withStatus(ns,Instant.now()));
+        if(ns==Sensor.Status.OFFLINE && alerts.stream().noneMatch(a->a.sensorId().equals(s.id())&&a.type()==Alert.Type.SENSOR_OFFLINE&&a.status()==Alert.Status.ACTIVE)){
+            Alert a=new Alert(nextAlertId++,s.id(),Alert.Type.SENSOR_OFFLINE,Alert.Severity.WARNING,Alert.Status.ACTIVE,
+                s.id()+": mất kết nối cảm biến",null,null,null,Instant.now(),null,null,null);
+            alerts.add(0,a);scheduler.execute(()->onRaised.accept(a));}
+        if(ns==Sensor.Status.ONLINE){
+            for(int i=0;i<alerts.size();i++){Alert a=alerts.get(i);
+                if(a.sensorId().equals(s.id())&&a.type()==Alert.Type.SENSOR_OFFLINE&&a.status()!=Alert.Status.RESOLVED){
+                    alerts.set(i,new Alert(a.id(),a.sensorId(),a.type(),a.severity(),Alert.Status.RESOLVED,a.message(),a.reason(),a.value(),a.threshold(),a.raisedAt(),a.acknowledgedAt(),a.acknowledgedBy(),Instant.now()));}}}
         scheduler.execute(()->onStatus.accept(new RealtimeEvents.SensorStatus(s.id(),ns,Instant.now())));}
 }

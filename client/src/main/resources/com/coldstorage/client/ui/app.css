@@ -49,3 +49,5 @@
 .default-color0.chart-line-symbol { -fx-background-color: #dc2626, white; }
 .date-picker { -fx-background-radius: 8; }
 .combo-box-popup .list-view { -fx-background-radius: 8; }
+.detail-text { -fx-text-fill: #27272a; -fx-line-spacing: 4px; }
+.text-field:disabled, .combo-box:disabled { -fx-opacity: 0.7; -fx-background-color: #f4f4f5; }

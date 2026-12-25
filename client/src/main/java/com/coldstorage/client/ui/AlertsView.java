@@ -2,14 +2,23 @@ package com.coldstorage.client.ui;
 
 import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Alert;
+import com.coldstorage.client.model.Sensor;
 import java.util.List;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 
-/** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, lọc nhanh, bảng + chi tiết + ACK. */
+/** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, bộ lọc 2 hàng rõ ràng, bảng + панель chi tiết. */
 public final class AlertsView {
     private final DashboardApi api;
     private final ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả", "Chưa ACK", "Đã ACK"));
@@ -18,7 +27,8 @@ public final class AlertsView {
     private final ComboBox<String> sensorBox = new ComboBox<>();
     private final TableView<Alert> table = new TableView<>();
     private final Label status = new Label();
-    private final Label detail = new Label();
+    private final Label detailTitle = new Label("Chưa chọn cảnh báo");
+    private final Label detailBody = new Label("Chọn một dòng trong bảng để xem chi tiết tại đây.");
     private final Button ackBtn = new Button("Xác nhận đã xử lý (ACK)");
     private final Label statTotal = new Label("-");
     private final Label statCritical = new Label("-");
@@ -26,52 +36,96 @@ public final class AlertsView {
     private final Label statOffline = new Label("-");
     private final VBox root;
     private List<Alert> allOpen = List.of();
+    private Alert selected;
 
     public AlertsView(DashboardApi api) {
         this.api = api;
-        statusBox.setValue("Tất cả"); severityBox.setValue("Tất cả mức độ"); typeBox.setValue("Tất cả loại");
+        statusBox.setValue("Tất cả");
+        severityBox.setValue("Tất cả mức độ");
+        typeBox.setValue("Tất cả loại");
+        sensorBox.setPrefWidth(200);
+
         Label title = new Label("Quản lý cảnh báo");
         title.getStyleClass().add("h1");
+        Label subtitle = new Label("Theo dõi, lọc và xác nhận (ACK) các cảnh báo đang mở. Chỉ ADMIN mới ACK được.");
+        subtitle.getStyleClass().add("muted");
 
         HBox stats = new HBox(12,
-            statCard("Tổng cảnh báo đang mở", statTotal), statCard("CRITICAL", statCritical),
-            statCard("WARNING", statWarning), statCard("Sensor Offline", statOffline));
+            statCard("Tổng cảnh báo đang mở", statTotal),
+            statCard("CRITICAL", statCritical),
+            statCard("WARNING", statWarning),
+            statCard("Sensor Offline", statOffline));
         stats.getChildren().forEach(n -> HBox.setHgrow(n, Priority.ALWAYS));
 
         buildTable();
         table.getSelectionModel().selectedItemProperty().addListener((o, oldV, newV) -> showDetail(newV));
 
-        Button apply = new Button("Áp dụng bộ lọc"); apply.getStyleClass().add("primary"); apply.setOnAction(e -> refresh());
-        Button reset = new Button("Đặt lại bộ lọc"); reset.setOnAction(e -> {
-            statusBox.setValue("Tất cả"); severityBox.setValue("Tất cả mức độ"); typeBox.setValue("Tất cả loại"); sensorBox.setValue(null); refresh();
+        Button apply = new Button("Áp dụng bộ lọc");
+        apply.getStyleClass().add("primary");
+        apply.setOnAction(e -> refresh());
+        Button reset = new Button("Đặt lại bộ lọc");
+        reset.setOnAction(e -> {
+            statusBox.setValue("Tất cả");
+            severityBox.setValue("Tất cả mức độ");
+            typeBox.setValue("Tất cả loại");
+            sensorBox.setValue("Tất cả cảm biến");
+            refresh();
         });
+
+        GridPane filters = new GridPane();
+        filters.setHgap(10);
+        filters.setVgap(10);
+        filters.add(field("Trạng thái ACK", statusBox), 0, 0);
+        filters.add(field("Mức độ (Severity)", severityBox), 1, 0);
+        filters.add(field("Loại cảnh báo", typeBox), 2, 0);
+        filters.add(field("Cảm biến", sensorBox), 3, 0);
+        HBox filterActions = new HBox(10, apply, reset);
+        filters.add(filterActions, 4, 0);
+        filters.getRowConstraints().add(new javafx.scene.layout.RowConstraints());
+        // căn nút ngang hàng với combo bằng cách đặt ở hàng 0 với padding top qua VBox wrapper đơn giản
+
         ackBtn.getStyleClass().add("primary");
+        ackBtn.setMaxWidth(Double.MAX_VALUE);
         ackBtn.setOnAction(e -> acknowledge());
 
-        HBox filters = new HBox(8, new Label("Trạng thái ACK"), statusBox, new Label("Mức độ"), severityBox,
-            new Label("Loại"), typeBox, new Label("Cảm biến"), sensorBox, apply, reset);
-        filters.setSpacing(8);
-
-        detail.setWrapText(true);
-        detail.getStyleClass().add("muted");
-        VBox detailCard = new VBox(10, new Label("Chi tiết cảnh báo"), detail, ackBtn);
+        detailTitle.getStyleClass().add("h2");
+        detailBody.setWrapText(true);
+        detailBody.getStyleClass().add("detail-text");
+        VBox detailCard = new VBox(10, new Label("CHI TIẾT CẢNH BÁO"), detailTitle, detailBody, ackBtn);
         detailCard.getStyleClass().add("card");
-        detailCard.setPadding(new Insets(14));
+        detailCard.setPadding(new Insets(16));
+        detailCard.setPrefWidth(340);
+        detailCard.setMinWidth(300);
 
         VBox tableCard = new VBox(10, filters, status, table);
         tableCard.getStyleClass().add("card");
         tableCard.setPadding(new Insets(16));
         VBox.setVgrow(table, Priority.ALWAYS);
-        table.setPrefHeight(340);
+        table.setPrefHeight(360);
 
         HBox bottom = new HBox(12, tableCard, detailCard);
         HBox.setHgrow(tableCard, Priority.ALWAYS);
-        detailCard.setPrefWidth(320);
         VBox.setVgrow(bottom, Priority.ALWAYS);
 
-        root = new VBox(14, title, stats, bottom);
-        root.setPadding(new Insets(20));
+        VBox content = new VBox(14, title, subtitle, stats, bottom);
+        content.setPadding(new Insets(20));
+        content.getStyleClass().add("screen");
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("screen");
+
+        root = new VBox(scroll);
         root.getStyleClass().add("screen");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+    }
+
+    private VBox field(String caption, ComboBox<String> box) {
+        box.setPrefWidth(185);
+        Label l = new Label(caption);
+        l.getStyleClass().add("field-label");
+        VBox v = new VBox(6, l, box);
+        return v;
     }
 
     private VBox statCard(String caption, Label value) {
@@ -86,13 +140,12 @@ public final class AlertsView {
     private void buildTable() {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.getColumns().setAll(
-            col("Mã", a -> "#" + a.id(), 70),
-            col("Thời gian", a -> UiFormat.time(a.raisedAt()), 150),
-            col("Cảm biến", Alert::sensorId, 100),
-            col("Mức độ & Loại", a -> a.severity() + " / " + a.type(), 190),
-            col("Mô tả sự cố", Alert::message, 320),
-            col("Trạng thái", a -> a.status() == Alert.Status.ACTIVE ? "Chưa ACK" : a.status().name(), 130),
-            col("Thao tác", a -> a.status() == Alert.Status.ACTIVE ? "ACK" : "Xem", 90));
+            col("Mã", a -> "#" + a.id(), 65),
+            col("Thời gian", a -> UiFormat.time(a.raisedAt()), 145),
+            col("Cảm biến", Alert::sensorId, 95),
+            col("Mức độ / Loại", a -> a.severity() + " / " + a.type(), 180),
+            col("Mô tả sự cố", Alert::message, 300),
+            col("Trạng thái", a -> a.status() == Alert.Status.ACTIVE ? "Chưa ACK" : a.status().name(), 120));
         table.setPlaceholder(new Label("Không có cảnh báo phù hợp bộ lọc."));
     }
 
@@ -107,11 +160,7 @@ public final class AlertsView {
 
     public void refresh() {
         try {
-            if (sensorBox.getItems().isEmpty()) {
-                sensorBox.getItems().add("Tất cả cảm biến");
-                api.sensors().forEach(s -> sensorBox.getItems().add(s.id()));
-                sensorBox.setValue("Tất cả cảm biến");
-            }
+            ensureSensorItems();
             var open = api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100).items();
             allOpen = open;
             statTotal.setText(String.valueOf(open.size()));
@@ -131,21 +180,50 @@ public final class AlertsView {
                 .toList();
             table.setItems(FXCollections.observableArrayList(filtered));
             status.setText("Danh sách cảnh báo (%d kết quả)".formatted(filtered.size()));
-            if (!filtered.isEmpty()) table.getSelectionModel().selectFirst();
-        } catch (Exception ex) { status.setText("Lỗi: " + ex.getMessage()); }
+            if (selected != null) {
+                filtered.stream().filter(a -> a.id() == selected.id()).findFirst()
+                    .ifPresentOrElse(a -> table.getSelectionModel().select(a), () -> selectFirstOrClear(filtered));
+            } else {
+                selectFirstOrClear(filtered);
+            }
+        } catch (Exception ex) {
+            status.setText("Lỗi: " + ex.getMessage());
+        }
+    }
+
+    private void selectFirstOrClear(List<Alert> filtered) {
+        if (!filtered.isEmpty()) table.getSelectionModel().selectFirst();
+        else { selected = null; showDetail(null); }
+    }
+
+    private void ensureSensorItems() {
+        String current = sensorBox.getValue();
+        sensorBox.getItems().clear();
+        sensorBox.getItems().add("Tất cả cảm biến");
+        for (Sensor s : api.sensors()) sensorBox.getItems().add(s.id());
+        sensorBox.setValue(current != null && sensorBox.getItems().contains(current) ? current : "Tất cả cảm biến");
     }
 
     private void showDetail(Alert a) {
-        if (a == null) { detail.setText("Chọn một dòng để xem chi tiết."); ackBtn.setDisable(true); return; }
-        detail.setText("%s • %s\nCảm biến: %s\nGiá trị đo: %s | Ngưỡng: %s\nThời gian tạo: %s\nTrạng thái xử lý: %s\nMô tả: %s%s"
-            .formatted(a.severity(), a.type(), a.sensorId(),
-                a.value() == null ? "--" : UiFormat.oneDecimal(a.value()),
-                a.threshold() == null ? "--" : UiFormat.oneDecimal(a.threshold()),
-                UiFormat.time(a.raisedAt()),
-                a.status() == Alert.Status.ACTIVE ? "Chưa xác nhận (Open)" : a.status().name(),
-                a.message(),
-                a.acknowledgedBy() == null ? "" : "\nĐã ACK bởi: " + a.acknowledgedBy() + " lúc " + UiFormat.time(a.acknowledgedAt())));
+        selected = a;
+        if (a == null) {
+            detailTitle.setText("Chưa chọn cảnh báo");
+            detailBody.setText("Chọn một dòng trong bảng để xem chi tiết tại đây.");
+            ackBtn.setDisable(true);
+            return;
+        }
+        detailTitle.setText("#" + a.id() + " • " + a.type());
+        String extra = a.acknowledgedBy() == null ? "" : "\nĐã ACK bởi: " + a.acknowledgedBy() + " lúc " + UiFormat.time(a.acknowledgedAt());
+        detailBody.setText(
+              "Mức độ: " + a.severity() + "\n"
+            + "Cảm biến: " + a.sensorId() + "\n"
+            + "Giá trị đo: " + (a.value() == null ? "--" : UiFormat.temp(a.value())) + "\n"
+            + "Ngưỡng: " + (a.threshold() == null ? "--" : UiFormat.temp(a.threshold())) + "\n"
+            + "Thời gian tạo: " + UiFormat.time(a.raisedAt()) + "\n"
+            + "Trạng thái xử lý: " + (a.status() == Alert.Status.ACTIVE ? "Chưa xác nhận (Open)" : a.status().name()) + "\n"
+            + "Mô tả: " + a.message() + extra);
         ackBtn.setDisable(a.status() != Alert.Status.ACTIVE);
+        ackBtn.setText(a.status() == Alert.Status.ACTIVE ? "Xác nhận đã xử lý (ACK)" : "Đã xử lý");
     }
 
     private void acknowledge() {
@@ -153,8 +231,11 @@ public final class AlertsView {
         if (a == null) return;
         try {
             api.acknowledge(a.id());
+            long id = a.id();
             refresh();
-            status.setText("Đã ACK cảnh báo #" + a.id());
-        } catch (Exception ex) { status.setText("Lỗi ACK: " + ex.getMessage()); }
+            status.setText("Đã ACK cảnh báo #" + id);
+        } catch (Exception ex) {
+            status.setText("Lỗi ACK: " + ex.getMessage());
+        }
     }
 }
