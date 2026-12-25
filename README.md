@@ -96,6 +96,25 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 - Kiểm tra log Server để xác nhận sensorId và địa chỉ remote IP:port sau khi AUTH thành công.
 - Đồng bộ giờ (Windows: Settings > Time & language > Sync now) trước khi demo.
 
+## Kiểm thử Authentication
+
+Khởi động PostgreSQL và thiết lập các biến môi trường database.
+
+Terminal 1 - Khởi động TCP Server:
+
+```powershell
+$env:TCP_PORT = "19000"
+mvn -pl server exec:java
+```
+
+Terminal 2 - Chạy script kiểm thử với dữ liệu demo từ migration V2:
+
+```powershell
+.\server\scripts\test-database-auth.ps1 -Port 19000
+```
+
+Nếu server chạy trên cổng khác, truyền cổng tương ứng qua tham số `-Port`.
+
 ## Quy trình làm việc
 
 1. Nhận task trong Notion (chỉ nhận task có tên mình ở Assignee).
