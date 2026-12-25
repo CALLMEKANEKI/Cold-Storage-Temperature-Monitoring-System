@@ -53,7 +53,7 @@ public final class FakeDashboardApi implements DashboardApi {
         List<ReadingPoint> pts=new ArrayList<>(); double base=s.latestReading()!=null?s.latestReading().temperature():-18;
         Instant t=from==null?Instant.now().minusSeconds(3600):from; Instant end=to==null?Instant.now():to;
         Random r=new Random(sensorId.hashCode());
-        while(!t.isAfter(end)&&pts.size()<2000){double v=base+(r.nextDouble()-0.5);double h=60+r.nextDouble()*10;
+        while(!t.isAfter(end)&&pts.size()<2000){double v=Math.round((base+(r.nextDouble()-0.5))*10)/10.0;double h=Math.round((60+r.nextDouble()*10)*10)/10.0;
             pts.add(iv.equals("raw")?new ReadingPoint(t,v,v,v,h,1):new ReadingPoint(t,v,v-0.7,v+0.7,h, (int)step));
             t=t.plusSeconds(step);}
         return new ReadingHistory(sensorId,iv,from,to,pts);
@@ -63,7 +63,9 @@ public final class FakeDashboardApi implements DashboardApi {
         for(int i=0;i<sensors.size();i++) if(sensors.get(i).id().equals(sensorId)) sensors.set(i,sensors.get(i).withThreshold(th));
         return new ThresholdDetail(sensorId,th.minTemp(),th.maxTemp(),th.breachCount(),th.hysteresis(),Instant.now());}
     @Override public synchronized Page<Alert> alerts(String status,String type,String sensorId,Instant from,Instant to,int page,int size){
-        List<Alert> f=alerts.stream().filter(a->status==null||status.isBlank()||a.status().name().equals(status))
+        java.util.Set<String> statuses = (status==null||status.isBlank()) ? java.util.Set.of()
+            : java.util.Arrays.stream(status.split(",")).map(String::trim).map(s->s.toUpperCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
+        List<Alert> f=alerts.stream().filter(a->statuses.isEmpty()||statuses.contains(a.status().name()))
             .filter(a->type==null||type.isBlank()||a.type().name().equals(type))
             .filter(a->sensorId==null||sensorId.isBlank()||a.sensorId().equals(sensorId)).toList();
         return new Page<>(f,page<=0?1:page,size<=0?50:size,f.size());}

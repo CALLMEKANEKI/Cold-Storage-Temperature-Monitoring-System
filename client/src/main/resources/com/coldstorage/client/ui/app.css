@@ -40,3 +40,12 @@
 .table-row-cell:selected { -fx-background-color: #e4e4e7; -fx-text-fill: #18181b; }
 .scroll-pane { -fx-background-color: transparent; }
 .scroll-pane > .viewport { -fx-background-color: transparent; }
+.stat-value-sm { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #18181b; }
+.info-banner { -fx-background-color: #f0fdf4; -fx-border-color: #bbf7d0; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 10 12; -fx-text-fill: #166534; }
+.range-btn { -fx-padding: 6 14; }
+.range-btn:selected { -fx-background-color: #18181b; -fx-text-fill: white; -fx-border-color: #18181b; -fx-font-weight: bold; }
+.chart-series-line { -fx-stroke: #dc2626; -fx-stroke-width: 2px; }
+.default-color0.chart-series-line { -fx-stroke: #dc2626; }
+.default-color0.chart-line-symbol { -fx-background-color: #dc2626, white; }
+.date-picker { -fx-background-radius: 8; }
+.combo-box-popup .list-view { -fx-background-radius: 8; }

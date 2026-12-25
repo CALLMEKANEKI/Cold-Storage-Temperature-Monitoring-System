@@ -5,18 +5,16 @@ import com.coldstorage.client.config.ServerAddress;
 import java.util.Optional;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/**
- * Màn hình 01 - Đăng nhập (theo Stitch 01) + ô địa chỉ server cho demo 2 máy (quyết định F1).
- * Chỉ chứa view + validate cục bộ; việc gọi API do {@link ClientApplication} xử lý nền.
- */
+/** Màn 01 - Đăng nhập (Stitch 01): card 460px căn giữa, banner lỗi, ô server nhớ bằng Preferences. */
 public final class LoginView {
     public interface Handler {
         void onLogin(LoginView view, ServerAddress address, boolean useFake, String username, String password);
@@ -28,7 +26,7 @@ public final class LoginView {
     private final CheckBox fakeBox = new CheckBox("Dùng dữ liệu giả (không cần server)");
     private final Label errorLabel = new Label();
     private final Button loginButton = new Button("Đăng nhập");
-    private final VBox root;
+    private final Node root;
 
     public LoginView(ClientPreferences prefs, Handler handler) {
         serverField.setText(prefs.serverAddress().toString());
@@ -44,11 +42,10 @@ public final class LoginView {
 
         Label title = new Label("Hệ thống giám sát nhiệt độ kho lạnh");
         title.getStyleClass().add("title");
+        title.setAlignment(Pos.CENTER);
         Label subtitle = new Label("Đăng nhập hệ thống giám sát nội bộ (MVP)");
         subtitle.getStyleClass().add("muted");
-
-        Label cardTitle = new Label("Đăng nhập tài khoản");
-        cardTitle.getStyleClass().add("h1");
+        subtitle.setAlignment(Pos.CENTER);
 
         loginButton.getStyleClass().add("primary");
         loginButton.setMaxWidth(Double.MAX_VALUE);
@@ -60,20 +57,25 @@ public final class LoginView {
         roleNote.setWrapText(true);
 
         VBox form = new VBox(10,
-            cardTitle, errorLabel,
+            new Label("Đăng nhập tài khoản"), errorLabel,
             fieldLabel("Địa chỉ server"), serverField, fakeBox,
             fieldLabel("Tên đăng nhập"), userField,
             fieldLabel("Mật khẩu"), passField,
             loginButton, roleNote);
+        form.getChildren().get(0).getStyleClass().add("h1");
         form.setPadding(new Insets(28));
-        form.setPrefWidth(440);
         form.getStyleClass().add("card");
+        form.setMaxWidth(460);
 
-        root = new VBox(14, title, subtitle, form);
-        root.setAlignment(Pos.CENTER);
-        root.setPadding(new Insets(40));
-        root.getStyleClass().add("screen");
-        VBox.setVgrow(form, Priority.NEVER);
+        VBox column = new VBox(10, title, subtitle, form);
+        column.setAlignment(Pos.CENTER);
+        column.setMaxWidth(520);
+        column.setPadding(new Insets(24));
+
+        StackPane pane = new StackPane(column);
+        pane.getStyleClass().add("screen");
+        pane.setPadding(new Insets(24));
+        root = pane;
     }
 
     private Label fieldLabel(String text) {
@@ -86,18 +88,12 @@ public final class LoginView {
         String username = userField.getText() == null ? "" : userField.getText().trim();
         String password = passField.getText() == null ? "" : passField.getText();
         Optional<String> error = validateLogin(username, password);
-        if (error.isPresent()) {
-            showError(error.get());
-            return;
-        }
+        if (error.isPresent()) { showError(error.get()); return; }
         ServerAddress address;
         try {
             address = fakeBox.isSelected() ? ServerAddress.parse(ServerAddress.DEFAULT_TEXT)
                                            : ServerAddress.parse(serverField.getText());
-        } catch (IllegalArgumentException ex) {
-            showError(ex.getMessage());
-            return;
-        }
+        } catch (IllegalArgumentException ex) { showError(ex.getMessage()); return; }
         clearError();
         setBusy(true);
         handler.onLogin(this, address, fakeBox.isSelected(), username, password);
@@ -121,11 +117,8 @@ public final class LoginView {
         loginButton.setText(busy ? "Đang đăng nhập..." : "Đăng nhập");
     }
 
-    public VBox getRoot() {
-        return root;
-    }
+    public Node getRoot() { return root; }
 
-    /** Validate cục bộ theo thông báo trong Stitch 01; trả rỗng nếu hợp lệ. */
     static Optional<String> validateLogin(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             return Optional.of("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");

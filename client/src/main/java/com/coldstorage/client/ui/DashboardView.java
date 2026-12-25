@@ -3,11 +3,9 @@ package com.coldstorage.client.ui;
 import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.*;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -17,20 +15,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/**
- * Màn 02 - Tổng quan (theo Stitch 02): 4 thẻ số liệu từ dashboard/summary,
- * bảng trạng thái sensor và danh sách cảnh báo gần đây. Dữ liệu chạy trên
- * {@link com.coldstorage.client.api.FakeDashboardApi} ở F2.
- */
+/** Màn 02 - Tổng quan (Stitch 02): header -> 4 thẻ đều hàng -> cảnh báo gần đây -> bảng sensor vừa khung. */
 public final class DashboardView {
-    private static final DateTimeFormatter TIME_FMT =
-        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
-
     private final DashboardApi api;
     private final ObservableList<Sensor> sensorRows = FXCollections.observableArrayList();
     private final TableView<Sensor> table = new TableView<>(sensorRows);
@@ -54,14 +44,13 @@ public final class DashboardView {
         Label title = new Label("Tổng quan hệ thống");
         title.getStyleClass().add("h1");
         statusLine.getStyleClass().add("muted");
-
         Button refresh = new Button("Làm mới");
         refresh.setOnAction(e -> refresh());
-
         HBox header = new HBox(12, title, statusLine, refresh);
         header.setSpacing(12);
+        HBox.setHgrow(statusLine, Priority.ALWAYS);
 
-        FlowPane stats = new FlowPane(12, 12,
+        HBox stats = new HBox(12,
             statCard("Tổng số cảm biến", totalValue, totalSub),
             statCard("Sensor Online", onlineValue, onlineSub),
             statCard("Sensor Offline", offlineValue, offlineSub),
@@ -76,27 +65,32 @@ public final class DashboardView {
 
         Label alertsTitle = new Label("Cảnh báo gần đây");
         alertsTitle.getStyleClass().add("h2");
-        Label alertsHint = new Label("Hiển thị các cảnh báo chưa xử lý mới nhất. Nhấn đúp vào một dòng sensor ở bảng dưới để xem chi tiết.");
+        Label alertsHint = new Label("Các cảnh báo đang mở mới nhất. Nhấn đúp vào một dòng sensor ở bảng dưới để xem chi tiết.");
         alertsHint.getStyleClass().add("muted");
         alertsHint.setWrapText(true);
-
-        Label tableTitle = new Label("Trạng thái cảm biến hiện tại");
-        tableTitle.getStyleClass().add("h2");
-
         VBox alertsCard = new VBox(10, alertsTitle, alertsHint, recentAlerts);
         alertsCard.getStyleClass().add("card");
         alertsCard.setPadding(new Insets(16));
 
-        VBox content = new VBox(14, header, alertsCard, tableTitle, table);
+        Label tableTitle = new Label("Trạng thái cảm biến hiện tại");
+        tableTitle.getStyleClass().add("h2");
+        Label tableHint = new Label("Nhấn đúp vào một dòng để xem chi tiết cảm biến.");
+        tableHint.getStyleClass().add("muted");
+        VBox tableCard = new VBox(10, tableTitle, tableHint, table);
+        tableCard.getStyleClass().add("card");
+        tableCard.setPadding(new Insets(16));
+        VBox.setVgrow(table, Priority.ALWAYS);
+        table.setPrefHeight(260);
+
+        VBox content = new VBox(14, header, stats, alertsCard, tableCard);
         content.setPadding(new Insets(20));
         content.getStyleClass().add("screen");
-        VBox.setVgrow(table, Priority.ALWAYS);
 
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("screen");
 
-        root = new VBox(stats, scroll);
+        root = new VBox(scroll);
         root.getStyleClass().add("screen");
         VBox.setVgrow(scroll, Priority.ALWAYS);
     }
@@ -108,45 +102,33 @@ public final class DashboardView {
         VBox box = new VBox(4, new Label(caption), value, sub);
         box.getStyleClass().add("card");
         box.setPadding(new Insets(16));
-        box.setPrefWidth(255);
+        HBox.setHgrow(box, Priority.ALWAYS);
         return box;
     }
 
     @SuppressWarnings("unchecked")
     private void buildTable() {
-        TableColumn<Sensor, String> idCol = new TableColumn<>("Mã sensor");
-        idCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().id()));
-        TableColumn<Sensor, String> nameCol = new TableColumn<>("Tên sensor");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().name()));
-        TableColumn<Sensor, String> locCol = new TableColumn<>("Khu vực kho");
-        locCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().location()));
-        TableColumn<Sensor, String> tempCol = new TableColumn<>("Nhiệt độ hiện tại");
-        tempCol.setCellValueFactory(d -> new SimpleStringProperty(formatReading(d.getValue())));
-        TableColumn<Sensor, String> humCol = new TableColumn<>("Độ ẩm hiện tại");
-        humCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().latestReading() == null
-            ? "-- %" : "%.1f %%".formatted(d.getValue().latestReading().humidity())));
-        TableColumn<Sensor, String> statusCol = new TableColumn<>("Trạng thái");
-        statusCol.setCellValueFactory(d -> new SimpleStringProperty(statusText(d.getValue())));
-        TableColumn<Sensor, String> seenCol = new TableColumn<>("Thời gian cập nhật gần nhất");
-        seenCol.setCellValueFactory(d -> new SimpleStringProperty(
-            d.getValue().lastSeenAt() == null ? "--" : TIME_FMT.format(d.getValue().lastSeenAt())));
-        TableColumn<Sensor, String> alertsCol = new TableColumn<>("Cảnh báo đang mở");
-        alertsCol.setCellValueFactory(d -> new SimpleStringProperty(String.valueOf(d.getValue().activeAlertCount())));
-        idCol.setPrefWidth(110);
-        nameCol.setPrefWidth(220);
-        locCol.setPrefWidth(200);
-        tempCol.setPrefWidth(150);
-        humCol.setPrefWidth(130);
-        statusCol.setPrefWidth(160);
-        seenCol.setPrefWidth(190);
-        alertsCol.setPrefWidth(140);
-        table.getColumns().setAll(idCol, nameCol, locCol, tempCol, humCol, statusCol, seenCol, alertsCol);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        TableColumn<Sensor, String> idCol = col("Mã sensor", s -> s.id());
+        TableColumn<Sensor, String> nameCol = col("Tên sensor", Sensor::name);
+        TableColumn<Sensor, String> locCol = col("Khu vực kho", Sensor::location);
+        TableColumn<Sensor, String> tempCol = col("Nhiệt độ hiện tại", this::formatReading);
+        TableColumn<Sensor, String> humCol = col("Độ ẩm", s -> s.latestReading() == null ? "-- %" : UiFormat.hum(s.latestReading().humidity()));
+        TableColumn<Sensor, String> statusCol = col("Trạng thái", this::statusText);
+        TableColumn<Sensor, String> seenCol = col("Cập nhật gần nhất", s -> UiFormat.time(s.lastSeenAt()));
+        idCol.setPrefWidth(95); nameCol.setPrefWidth(190); locCol.setPrefWidth(170);
+        tempCol.setPrefWidth(140); humCol.setPrefWidth(95); statusCol.setPrefWidth(130); seenCol.setPrefWidth(170);
+        table.getColumns().setAll(idCol, nameCol, locCol, tempCol, humCol, statusCol, seenCol);
         table.setPlaceholder(new Label("Chưa có dữ liệu cảm biến"));
     }
 
-    public VBox getRoot() {
-        return root;
+    private TableColumn<Sensor, String> col(String title, java.util.function.Function<Sensor, String> fn) {
+        TableColumn<Sensor, String> c = new TableColumn<>(title);
+        c.setCellValueFactory(d -> new SimpleStringProperty(fn.apply(d.getValue())));
+        return c;
     }
+
+    public VBox getRoot() { return root; }
 
     public void setOnSensorSelected(Consumer<String> handler) {
         onSensorSelected = handler == null ? id -> {} : handler;
@@ -164,25 +146,25 @@ public final class DashboardView {
             onlineValue.setText(String.valueOf(s.sensorsOnline()));
             onlineSub.setText("%.0f%% hoạt động".formatted(pct));
             offlineValue.setText(String.valueOf(s.sensorsOffline()));
-            offlineSub.setText(s.sensorsOffline() > 0 ? "vượt ngưỡng mất tín hiệu" : "không có sensor mất tín hiệu");
+            offlineSub.setText(s.sensorsOffline() > 0 ? "Vượt ngưỡng mất tín hiệu" : "Không có sensor mất tín hiệu");
             alertsValue.setText(String.valueOf(s.activeAlerts()));
 
             var page = api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 50);
-            currentAlerts = page.items();
+            currentAlerts = page.items().stream()
+                .sorted(Comparator.comparing(Alert::raisedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
+                .toList();
             long warnings = currentAlerts.stream()
                 .filter(a -> a.status() != Alert.Status.RESOLVED && a.severity() == Alert.Severity.WARNING).count();
             alertsSub.setText(s.criticalAlerts() + " CRITICAL • " + warnings + " WARNING");
 
             sensorRows.setAll(sensors);
             renderRecentAlerts();
-            statusLine.setText("WebSocket: Đã kết nối | Cập nhật: "
-                + (s.updatedAt() == null ? "--" : TIME_FMT.format(s.updatedAt())));
+            statusLine.setText("WebSocket: Đã kết nối | Cập nhật: " + UiFormat.time(s.updatedAt()));
         } catch (Exception ex) {
             statusLine.setText("Lỗi tải dữ liệu: " + ex.getMessage());
         }
     }
 
-    /** Cập nhật một dòng sensor theo sự kiện reading.new, không tải lại toàn bộ bảng. */
     public void onReading(RealtimeEvents.ReadingNew ev) {
         for (int i = 0; i < sensorRows.size(); i++) {
             Sensor s = sensorRows.get(i);
@@ -192,12 +174,10 @@ public final class DashboardView {
                 break;
             }
         }
-        statusLine.setText("WebSocket: Đã kết nối | Cập nhật: " + TIME_FMT.format(Instant.now()));
+        statusLine.setText("WebSocket: Đã kết nối | Cập nhật: " + UiFormat.time(Instant.now()));
     }
 
-    public void onAlertUpdated() {
-        refresh();
-    }
+    public void onAlertUpdated() { refresh(); }
 
     private void renderRecentAlerts() {
         recentAlerts.getChildren().clear();
@@ -208,37 +188,28 @@ public final class DashboardView {
             return;
         }
         for (Alert a : currentAlerts.stream().limit(3).toList()) {
-            String ack = a.status() == Alert.Status.ACTIVE ? "Chưa ACK" : "Đã ACK";
             Label sev = new Label(a.severity().name());
             sev.getStyleClass().add(a.severity() == Alert.Severity.CRITICAL ? "badge-critical" : "badge-warning");
-            Label text = new Label("%s %s — %s • %s • %s".formatted(
-                a.severity().name(), a.type(), a.message(),
-                a.raisedAt() == null ? "--" : TIME_FMT.format(a.raisedAt()), ack));
+            Label type = new Label(a.type().name());
+            type.getStyleClass().add("muted");
+            String ack = a.status() == Alert.Status.ACTIVE ? "Chưa ACK" : "Đã ACK";
+            Label text = new Label("%s — %s • %s • %s".formatted(a.message(), a.sensorId(), UiFormat.time(a.raisedAt()), ack));
             text.setWrapText(true);
-            HBox row = new HBox(10, sev, text);
+            HBox row = new HBox(10, sev, type, text);
+            HBox.setHgrow(text, Priority.ALWAYS);
             recentAlerts.getChildren().add(row);
         }
     }
 
     private String formatReading(Sensor s) {
-        if (s.latestReading() == null) {
-            return "-- °C";
-        }
+        if (s.latestReading() == null) return "-- °C";
         double t = s.latestReading().temperature();
-        String suffix = "";
-        if (t > s.threshold().maxTemp()) {
-            suffix = " (Vượt)";
-        } else if (t < s.threshold().minTemp()) {
-            suffix = " (Thấp)";
-        }
-        return "%.1f °C%s".formatted(t, suffix);
+        String suffix = t > s.threshold().maxTemp() ? " (Vượt)" : t < s.threshold().minTemp() ? " (Thấp)" : "";
+        return UiFormat.temp(t) + suffix;
     }
 
     private String statusText(Sensor s) {
         String base = s.status() == Sensor.Status.ONLINE ? "Online" : "Offline";
-        if (s.latestReading() != null && s.latestReading().doorOpen()) {
-            return base + " • Cửa mở";
-        }
-        return base;
+        return s.latestReading() != null && s.latestReading().doorOpen() ? base + " • Cửa mở" : base;
     }
 }

@@ -25,6 +25,9 @@ class FakeDashboardApiTest {
             assertThrows(Exception.class, () -> api.sensor("NOPE"));
             var page = api.alerts("ACTIVE", null, null, null, null, 1, 50);
             assertTrue(page.total() >= 1); assertFalse(page.items().isEmpty());
+            var both = api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 50);
+            assertFalse(both.items().isEmpty(), "lọc nhiều status phải hoạt động (lỗi UI cảnh báo trống)");
+            assertEquals(both.items().size(), both.total());
             var sum = api.summary();
             assertEquals(5, sum.sensorsTotal()); assertEquals(sum.sensorsOnline() + sum.sensorsOffline(), 5);
             var hist = api.readings("S-001", Instant.now().minusSeconds(600), Instant.now(), "1m");
