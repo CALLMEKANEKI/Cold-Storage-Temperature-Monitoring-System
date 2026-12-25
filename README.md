@@ -78,7 +78,7 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 |---|---|---|
 | `TCP_PORT` | `9000` | Cổng TCP cho sensor |
 | `HTTP_PORT` | `8080` | Cổng REST, WebSocket và dashboard |
-| `POSTGRES_HOST` | `localhost` | Host PostgreSQL |
+| `POSTGRES_HOST` | (bắt buộc) | Host PostgreSQL; lấy từ biến môi trường |
 | `POSTGRES_PORT` | `5432` | Cổng PostgreSQL |
 | `POSTGRES_DB` | `coldstorage` | Tên database |
 | `POSTGRES_USER` | `coldstorage` | User database |
@@ -86,6 +86,15 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | xem `.env.example` | Tài khoản admin, tự tạo lúc khởi động nếu bảng `users` trống |
 | `VIEWER_USERNAME`, `VIEWER_PASSWORD` | xem `.env.example` | Tài khoản viewer (tùy chọn) |
 | `JWT_SECRET` | (bắt buộc) | Khóa ký JWT |
+
+## Chạy demo trên nhiều máy
+
+- TCP Server lắng nghe trên mọi interface mạng, cổng mặc định 9000.
+- Các máy tham gia demo cần có kết nối mạng và truy cập được địa chỉ IP của máy Server.
+- Simulator chạy trên máy khác cần sử dụng địa chỉ IP của máy Server để kết nối TCP.
+- Cho phép cổng TCP 9000 qua Windows Firewall trên mạng dùng để demo nếu cần.
+- Kiểm tra log Server để xác nhận sensorId và địa chỉ remote IP:port sau khi AUTH thành công.
+- Đồng bộ giờ (Windows: Settings > Time & language > Sync now) trước khi demo.
 
 ## Quy trình làm việc
 
