@@ -844,6 +844,102 @@ class AlertEngineIntegrationTest {
         return (String) sensor.get("status");
     }
 
+    // ---- T4: DATA_ANOMALY -------------------------------------------
+
+    @Test
+    void vector5OutOfRangeRejectsReadingAndRaisesAnomaly()
+        throws Exception {
+
+        withConnection((output, reader) -> {
+
+            authenticate(output, reader);
+
+            send(
+                output, "SENSOR_DATA", "5", NOW,
+                "{\"temperature\": 75}"
+            );
+
+            JsonNode error = read(reader);
+
+            assertEquals("ERROR", error.path("type").asText());
+            assertEquals(
+                "VALUE_OUT_OF_RANGE",
+                error.path("payload").path("code").asText()
+            );
+
+            assertEquals(0L, readingCount());
+
+            Map<?, ?> alert = onlyAlert();
+
+            assertEquals("DATA_ANOMALY", alert.get("type"));
+            assertEquals("OUT_OF_RANGE", alert.get("reason"));
+            assertEquals("WARNING", alert.get("severity"));
+            assertEquals("ACTIVE", alert.get("status"));
+
+            assertEquals(1, alertEvents().size());
+            assertEquals(
+                "alert.raised",
+                alertEvents().get(0).name()
+            );
+        });
+    }
+
+    @Test
+    void nonNumericTemperatureRaisesInvalidValueAnomaly()
+        throws Exception {
+
+        withConnection((output, reader) -> {
+
+            authenticate(output, reader);
+
+            send(
+                output, "SENSOR_DATA", "4", NOW,
+                "{\"temperature\": \"abc\"}"
+            );
+
+            JsonNode error = read(reader);
+
+            assertEquals(
+                "INVALID_MESSAGE",
+                error.path("payload").path("code").asText()
+            );
+
+            assertEquals(0L, readingCount());
+
+            Map<?, ?> alert = onlyAlert();
+
+            assertEquals("DATA_ANOMALY", alert.get("type"));
+            assertEquals("INVALID_VALUE", alert.get("reason"));
+            assertNull(alert.get("value"));
+        });
+    }
+
+    @Test
+    void spikeStoresReadingAcksAndRaisesAnomalyOncePerMinute()
+        throws Exception {
+
+        withConnection((output, reader) -> {
+
+            authenticate(output, reader);
+
+            // -18 -> -5 (>10C trong <=60s): vẫn ACK và lưu
+            sendReading(output, reader, "1", NOW.minusSeconds(10), "-18.0");
+            sendReading(output, reader, "2", NOW.minusSeconds(8), "-5.0");
+
+            // spike thứ hai trong 60s: vẫn lưu nhưng không thêm cảnh báo SPIKE
+            sendReading(output, reader, "3", NOW.minusSeconds(6), "-18.0");
+
+            assertEquals(3L, readingCount());
+
+            long spikes = allAlerts().stream()
+                .map(a -> (Map<?, ?>) a)
+                .filter(a -> "SPIKE".equals(a.get("reason")))
+                .count();
+
+            assertEquals(1, spikes);
+        });
+    }
+
     private void recordEvent(
         String event,
         Object data

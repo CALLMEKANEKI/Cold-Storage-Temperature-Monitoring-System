@@ -287,6 +287,72 @@ class MessageValidatorTest {
     }
 
     @Test
+    void outOfRangeCarriesAnomalyInfo() {
+
+        ProtocolException e = assertThrows(
+            ProtocolException.class,
+            () -> validate(
+                MessageType.SENSOR_DATA,
+                """
+                {"temperature":75}
+                """,
+                true,
+                NOW
+            )
+        );
+
+        assertEquals(ErrorCode.VALUE_OUT_OF_RANGE, e.getCode());
+        assertEquals(
+            ProtocolException.Reason.OUT_OF_RANGE,
+            e.getAnomaly().orElseThrow().reason()
+        );
+        assertEquals(
+            new BigDecimal("75"),
+            e.getAnomaly().orElseThrow().value()
+        );
+    }
+
+    @Test
+    void nonNumericTemperatureIsInvalidValueAnomaly() {
+
+        for (String raw : new String[] {"\"abc\"", "null", "true"}) {
+
+            ProtocolException e = assertThrows(
+                ProtocolException.class,
+                () -> validate(
+                    MessageType.SENSOR_DATA,
+                    "{\"temperature\":" + raw + "}",
+                    true,
+                    NOW
+                )
+            );
+
+            assertEquals(ErrorCode.INVALID_MESSAGE, e.getCode());
+            assertEquals(
+                ProtocolException.Reason.INVALID_VALUE,
+                e.getAnomaly().orElseThrow().reason()
+            );
+        }
+    }
+
+    @Test
+    void missingTemperatureIsPlainInvalidMessage() {
+
+        ProtocolException e = assertThrows(
+            ProtocolException.class,
+            () -> validate(
+                MessageType.SENSOR_DATA,
+                "{\"humidity\":50}",
+                true,
+                NOW
+            )
+        );
+
+        assertEquals(ErrorCode.INVALID_MESSAGE, e.getCode());
+        assertTrue(e.getAnomaly().isEmpty());
+    }
+
+    @Test
     void acceptsHumidityBoundaries()
         throws ProtocolException {
 

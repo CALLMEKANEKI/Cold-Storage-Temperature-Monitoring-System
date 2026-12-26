@@ -46,7 +46,7 @@ public final class JdbcAlertRepository
                 threshold,
                 raised_at
             )
-            VALUES (?, ?, ?, 'ACTIVE', ?, NULL, ?, ?, ?)
+            VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?)
             RETURNING id
             """;
 
@@ -76,16 +76,23 @@ public final class JdbcAlertRepository
                 4, alert.message()
             );
 
-            statement.setBigDecimal(
-                5, alert.value()
+            statement.setString(
+                5,
+                alert.reason() == null
+                    ? null
+                    : alert.reason().name()
             );
 
             statement.setBigDecimal(
-                6, alert.threshold()
+                6, alert.value()
+            );
+
+            statement.setBigDecimal(
+                7, alert.threshold()
             );
 
             statement.setObject(
-                7,
+                8,
                 OffsetDateTime.ofInstant(
                     alert.raisedAt(),
                     ZoneOffset.UTC

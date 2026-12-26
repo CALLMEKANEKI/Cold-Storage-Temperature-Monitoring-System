@@ -148,6 +148,22 @@ public final class MessageValidator {
 
         JsonNode payload = message.payload();
 
+        // temperature có mặt nhưng null/không phải số -> INVALID_VALUE (DATA_ANOMALY)
+        if (payload.has("temperature")
+            && !payload.path("temperature").isNumber()) {
+
+            throw new ProtocolException(
+                ErrorCode.INVALID_MESSAGE,
+                "Invalid SENSOR_DATA payload",
+                message.id(),
+                false,
+                new ProtocolException.Anomaly(
+                    ProtocolException.Reason.INVALID_VALUE,
+                    null
+                )
+            );
+        }
+
         // Validate field types
         if (!payload.path("temperature").isNumber()
             || (payload.has("humidity")
@@ -169,10 +185,15 @@ public final class MessageValidator {
         if (temperature.compareTo(MIN_TEMPERATURE) < 0
             || temperature.compareTo(MAX_TEMPERATURE) > 0) {
 
-            throw error(
-                message,
+            throw new ProtocolException(
                 ErrorCode.VALUE_OUT_OF_RANGE,
-                "Temperature must be between -60 and 60"
+                "Temperature must be between -60 and 60",
+                message.id(),
+                false,
+                new ProtocolException.Anomaly(
+                    ProtocolException.Reason.OUT_OF_RANGE,
+                    temperature
+                )
             );
         }
 
