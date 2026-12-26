@@ -1,4 +1,5 @@
-# Chạy: cd deploy && cp .env.example .env && docker compose up -d
+# Chỉ PostgreSQL (server chạy bằng Maven trên máy):  cd deploy && cp .env.example .env && docker compose up -d
+# Cả stack (PostgreSQL + server):                     docker compose --profile full up -d --build
 services:
   postgres:
     image: postgres:16
@@ -17,6 +18,33 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  server:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: coldstorage-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-coldstorage}
+      POSTGRES_USER: ${POSTGRES_USER:-coldstorage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Cần đặt POSTGRES_PASSWORD trong deploy/.env}
+      TCP_PORT: "9000"
+      HTTP_PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET trong deploy/.env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Cần đặt ADMIN_PASSWORD trong deploy/.env}
+      VIEWER_USERNAME: ${VIEWER_USERNAME:-viewer}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Cần đặt VIEWER_PASSWORD trong deploy/.env}
+    ports:
+      - "${TCP_PORT:-9000}:9000"
+      - "${HTTP_PORT:-8080}:8080"
 
 volumes:
   pgdata:
