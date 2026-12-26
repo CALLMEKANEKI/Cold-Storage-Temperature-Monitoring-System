@@ -93,6 +93,14 @@ class MessageFactoryTest {
     }
 
     @Test
+    void badValueSendsNonNumericTemperature() throws Exception {
+        JsonNode message = parse(factory.bad(BadKind.VALUE, 2, TS, READING));
+        assertEquals("SENSOR_DATA", message.get("type").asText());
+        assertEquals("abc", message.get("payload").get("temperature").asText());
+        assertEquals(true, message.get("payload").get("temperature").isTextual());
+    }
+
+    @Test
     void badKindParsesCaseInsensitively() {
         assertEquals(BadKind.RANGE, BadKind.parse(" Range "));
         assertThrows(IllegalArgumentException.class, () -> BadKind.parse("nope"));

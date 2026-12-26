@@ -23,7 +23,7 @@ public final class CommandProcessor {
               spike <id> <deltaC>               next reading jumps by deltaC once (e.g. spike 1 15)
               offline <id> <seconds>            drop the connection and stay away, then reconnect
               silent <id> <seconds>             keep the connection but send nothing
-              bad <id> <json|version|type|range>  send one malformed message
+              bad <id> <json|version|type|range|value>  send one malformed message
               help                              show this help
               quit                              stop the simulator""";
 
@@ -91,7 +91,7 @@ public final class CommandProcessor {
     }
 
     private Result bad(String[] parts) {
-        requireArgs(parts, 3, "bad <id> <json|version|type|range>");
+        requireArgs(parts, 3, "bad <id> <json|version|type|range|value>");
         List<SensorClient> targets = targets(parts[1]);
         BadKind kind = BadKind.parse(parts[2]);
         targets.forEach(sensor -> sensor.bad(kind));

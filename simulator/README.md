@@ -39,7 +39,8 @@ Tên sensor là `S-001`, token là `demo-token-s001` (khớp `V2__seed_demo_data
 | `bad <id> json` | Gửi dòng không phải JSON | `INVALID_JSON` |
 | `bad <id> version` | Gửi `v = 2` | `UNSUPPORTED_VERSION` (fatal) |
 | `bad <id> type` | Gửi type lạ | `UNKNOWN_TYPE` |
-| `bad <id> range` | Gửi `temperature = 75` | `VALUE_OUT_OF_RANGE` |
+| `bad <id> range` | Gửi `temperature = 75` | `VALUE_OUT_OF_RANGE` + `DATA_ANOMALY` (OUT_OF_RANGE) |
+| `bad <id> value` | Gửi `temperature = "abc"` | `INVALID_MESSAGE` + `DATA_ANOMALY` (INVALID_VALUE) |
 | `quit` | Dừng simulator | |
 
 Ví dụ kịch bản demo: `heat 1 8 20` rồi chờ cảnh báo, `offline 2 40` rồi chờ `SENSOR_OFFLINE`.
