@@ -399,6 +399,24 @@ public final class ClientHandler implements Runnable {
         );
     }
 
+    private void reportAnomaly(ProtocolException e) {
+
+        if (authenticatedSensorId == null
+            || sessionRegistry == null) {
+            return;
+        }
+
+        e.getAnomaly().ifPresent(anomaly ->
+            sessionRegistry.reportDataAnomaly(
+                authenticatedSensorId,
+                com.coldstorage.server.repository.AlertRepository
+                    .Reason.valueOf(anomaly.reason().name()),
+                anomaly.value(),
+                clock.instant()
+            )
+        );
+    }
+
     MessageResult handleMessage(
         byte[] data,
         OutputStream output
@@ -415,6 +433,9 @@ public final class ClientHandler implements Runnable {
             );
 
         } catch (ProtocolException e) {
+
+            // Ghi alert trước khi trả ERROR: alert không bị mất nếu sensor ngắt kết nối, và ERROR chỉ đến sau khi alert đã lưu và phát.
+            reportAnomaly(e);
 
             sendError(
                 output,

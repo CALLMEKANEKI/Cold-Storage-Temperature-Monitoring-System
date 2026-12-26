@@ -1,5 +1,7 @@
 package com.coldstorage.server.alert;
 
+import com.coldstorage.server.repository.AlertRepository;
+
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -23,6 +25,19 @@ public interface AlertService {
         Instant receivedAt
     ) throws SQLException {
         // Optional reading evaluation.
+    }
+
+    /**
+     * Số đo bị từ chối (OUT_OF_RANGE / INVALID_VALUE) -> sinh DATA_ANOMALY.
+     * value có thể null (INVALID_VALUE hoặc số quá lớn).
+     */
+    default void onDataAnomaly(
+        String sensorId,
+        AlertRepository.Reason reason,
+        BigDecimal value,
+        Instant occurredAt
+    ) throws SQLException {
+        // Optional anomaly handling.
     }
 
     default void resetSensor(String sensorId) {

@@ -196,6 +196,33 @@ public final class SessionRegistry {
         }
     }
 
+    /** Báo số đo bị từ chối cho Alert Engine; lỗi ở đây không được ảnh hưởng phản hồi ERROR cho sensor. */
+    public void reportDataAnomaly(
+        String sensorId,
+        com.coldstorage.server.repository.AlertRepository.Reason reason,
+        java.math.BigDecimal value,
+        Instant occurredAt
+    ) {
+
+        try {
+
+            alertService.onDataAnomaly(
+                sensorId,
+                reason,
+                value,
+                occurredAt
+            );
+
+        } catch (SQLException | RuntimeException e) {
+
+            LOGGER.error(
+                "Failed to raise DATA_ANOMALY for sensor {}",
+                sensorId,
+                e
+            );
+        }
+    }
+
     public boolean isCurrent(
         String sensorId,
         Socket socket

@@ -3,6 +3,7 @@ package com.coldstorage.server.alert;
 import com.coldstorage.server.realtime.RealtimePublisher;
 import com.coldstorage.server.repository.AlertRepository;
 import com.coldstorage.server.repository.AlertRepository.NewAlert;
+import com.coldstorage.server.repository.AlertRepository.Reason;
 import com.coldstorage.server.repository.AlertRepository.Severity;
 import com.coldstorage.server.repository.AlertRepository.Type;
 import com.coldstorage.server.repository.ThresholdRepository;
@@ -34,6 +35,22 @@ public final class AlertEngine
     private static final BigDecimal CRITICAL_DIFFERENCE =
         new BigDecimal("5");
 
+    /** Chênh lệch so với số đo trước (°C) vượt mức này trong cửa sổ SPIKE_WINDOW_SECONDS -> SPIKE. */
+    private static final BigDecimal SPIKE_DELTA =
+        new BigDecimal("10");
+
+    private static final long SPIKE_WINDOW_SECONDS = 60;
+
+    /** Tối đa 1 DATA_ANOMALY mỗi sensor mỗi 60 giây. */
+    private static final long ANOMALY_MIN_INTERVAL_SECONDS = 60;
+
+    /** Cột alerts.value là NUMERIC(8,2): giá trị lớn hơn không lưu được. */
+    private static final BigDecimal MAX_STORABLE_VALUE =
+        new BigDecimal("999999");
+
+    private static final BigDecimal TEMP_LIMIT =
+        new BigDecimal("60");
+
     private final ThresholdRepository thresholdRepository;
 
     private final AlertRepository alertRepository;
@@ -41,6 +58,12 @@ public final class AlertEngine
     private final RealtimePublisher publisher;
 
     private final Map<String, SensorState> states =
+        new ConcurrentHashMap<>();
+
+    private final Map<String, LastReading> lastReadings =
+        new ConcurrentHashMap<>();
+
+    private final Map<String, Instant> lastAnomalyAt =
         new ConcurrentHashMap<>();
 
     private final Object[] locks =
@@ -96,6 +119,13 @@ public final class AlertEngine
 
         synchronized (lockFor(sensorId)) {
 
+            checkSpike(
+                sensorId,
+                temperature,
+                measuredAt,
+                receivedAt
+            );
+
             SensorState state = loadState(sensorId);
 
             if (state.threshold.isEmpty()) {
@@ -121,6 +151,168 @@ public final class AlertEngine
                 state
             );
         }
+    }
+
+    /**
+     * Số đo bị từ chối (OUT_OF_RANGE / INVALID_VALUE) -> DATA_ANOMALY WARNING.
+     * Không đụng tới bộ đếm ngưỡng vì số đo không được lưu.
+     */
+    @Override
+    public void onDataAnomaly(
+        String sensorId,
+        Reason reason,
+        BigDecimal value,
+        Instant occurredAt
+    ) throws SQLException {
+
+        Objects.requireNonNull(sensorId);
+        Objects.requireNonNull(reason);
+        Objects.requireNonNull(occurredAt);
+
+        synchronized (lockFor(sensorId)) {
+
+            BigDecimal storable =
+                value != null
+                    && value.abs().compareTo(MAX_STORABLE_VALUE) <= 0
+                    ? value
+                    : null;
+
+            String message;
+
+            switch (reason) {
+
+                case OUT_OF_RANGE -> message = sensorId
+                    + ": giá trị nhiệt độ "
+                    + (value == null
+                        ? "không hợp lệ"
+                        : (storable == null
+                            ? "quá lớn"
+                            : storable.toPlainString() + "°C"))
+                    + " nằm ngoài khoảng cho phép [-60, 60]°C";
+
+                case INVALID_VALUE -> message = sensorId
+                    + ": giá trị nhiệt độ không phải số hợp lệ";
+
+                default -> message = sensorId
+                    + ": dữ liệu bất thường";
+            }
+
+            raiseAnomaly(
+                new NewAlert(
+                    sensorId,
+                    Type.DATA_ANOMALY,
+                    Severity.WARNING,
+                    message,
+                    storable,
+                    reason == Reason.OUT_OF_RANGE
+                        && storable != null
+                        ? (storable.signum() >= 0
+                            ? TEMP_LIMIT
+                            : TEMP_LIMIT.negate())
+                        : null,
+                    occurredAt,
+                    reason
+                )
+            );
+        }
+    }
+
+    /** SPIKE: |temp - temp trước| > 10°C và hai số đo cách nhau <= 60s. Số đo vẫn được lưu. */
+    private void checkSpike(
+        String sensorId,
+        BigDecimal temperature,
+        Instant measuredAt,
+        Instant receivedAt
+    ) throws SQLException {
+
+        LastReading previous =
+            lastReadings.get(sensorId);
+
+        if (previous != null
+            && !measuredAt.isAfter(previous.measuredAt)) {
+
+            // Số đo cũ hơn/bằng số đo đã xử lý (đến sai thứ tự): không dùng để so sánh.
+            return;
+        }
+
+        lastReadings.put(
+            sensorId,
+            new LastReading(temperature, measuredAt)
+        );
+
+        if (previous == null) {
+            return;
+        }
+
+        boolean withinWindow =
+            !measuredAt.isAfter(
+                previous.measuredAt.plusSeconds(
+                    SPIKE_WINDOW_SECONDS
+                )
+            );
+
+        BigDecimal delta =
+            temperature.subtract(previous.temperature).abs();
+
+        if (!withinWindow
+            || delta.compareTo(SPIKE_DELTA) <= 0) {
+            return;
+        }
+
+        raiseAnomaly(
+            new NewAlert(
+                sensorId,
+                Type.DATA_ANOMALY,
+                Severity.WARNING,
+                sensorId + ": nhiệt độ đột biến "
+                    + previous.temperature.toPlainString()
+                    + "°C → "
+                    + temperature.toPlainString()
+                    + "°C",
+                temperature,
+                null,
+                receivedAt,
+                Reason.SPIKE
+            )
+        );
+    }
+
+    /** Giới hạn 1 DATA_ANOMALY / sensor / 60s (mọi reason dùng chung), rồi ghi + publish. */
+    private void raiseAnomaly(
+        NewAlert alert
+    ) throws SQLException {
+
+        Instant previous =
+            lastAnomalyAt.get(alert.sensorId());
+
+        if (previous != null
+            && alert.raisedAt().isBefore(
+                previous.plusSeconds(
+                    ANOMALY_MIN_INTERVAL_SECONDS
+                )
+            )) {
+
+            LOGGER.debug(
+                "DATA_ANOMALY suppressed (rate limit): sensor={}, reason={}",
+                alert.sensorId(),
+                alert.reason()
+            );
+
+            return;
+        }
+
+        raise(alert);
+
+        lastAnomalyAt.put(
+            alert.sensorId(),
+            alert.raisedAt()
+        );
+    }
+
+    private record LastReading(
+        BigDecimal temperature,
+        Instant measuredAt
+    ) {
     }
 
     private void evaluateHighTemperature(

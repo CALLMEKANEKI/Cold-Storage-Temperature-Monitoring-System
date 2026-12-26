@@ -185,6 +185,12 @@ Ngưỡng lấy từ bảng `thresholds` theo từng sensor. Bộ đếm vi ph�
 
 Giới hạn: tối đa 1 `DATA_ANOMALY` mỗi sensor mỗi 60 giây để tránh spam.
 
+Chi tiết triển khai:
+- `INVALID_VALUE` chỉ áp dụng khi trường `temperature` **có mặt** nhưng không phải số (`"abc"`, `null`, `true`). Thiếu hẳn `temperature` là `INVALID_MESSAGE` thường, không sinh cảnh báo.
+- `SPIKE` so sánh với số đo đã xử lý gần nhất của cùng sensor (theo `ts`, tính cả khi sensor vừa kết nối lại); số đo đến sai thứ tự (`ts` ≤ số đo trước) không dùng để so sánh. Spike không ảnh hưởng việc đánh giá `HIGH_TEMP`/`LOW_TEMP`.
+- Giới hạn 60 giây dùng chung cho mọi `reason` của cùng sensor; cảnh báo bị chặn chỉ ghi log, không lưu.
+- `alerts.value` là `NUMERIC(8,2)`: với `OUT_OF_RANGE` có giá trị quá lớn (> 999999) thì `value` để `null`. `threshold` của `OUT_OF_RANGE` là biên bị vượt (`60` hoặc `-60`).
+
 Chỉ đánh giá ngưỡng cho số đo có `ts` trong 60 giây gần nhất (tránh cảnh báo từ dữ liệu cũ).
 
 ## 10. Test vector cho BE (unit test parser/validator)

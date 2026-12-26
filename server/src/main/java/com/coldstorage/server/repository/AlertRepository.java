@@ -11,12 +11,20 @@ public interface AlertRepository {
     enum Type {
         HIGH_TEMP,
         LOW_TEMP,
-        SENSOR_OFFLINE
+        SENSOR_OFFLINE,
+        DATA_ANOMALY
     }
 
     enum Severity {
         WARNING,
         CRITICAL
+    }
+
+    /** Lý do của DATA_ANOMALY (cột alerts.reason). */
+    enum Reason {
+        OUT_OF_RANGE,
+        INVALID_VALUE,
+        SPIKE
     }
 
     record NewAlert(
@@ -26,8 +34,22 @@ public interface AlertRepository {
         String message,
         BigDecimal value,
         BigDecimal threshold,
-        Instant raisedAt
+        Instant raisedAt,
+        Reason reason
     ) {
+
+        public NewAlert(
+            String sensorId,
+            Type type,
+            Severity severity,
+            String message,
+            BigDecimal value,
+            BigDecimal threshold,
+            Instant raisedAt
+        ) {
+            this(sensorId, type, severity, message,
+                value, threshold, raisedAt, null);
+        }
     }
 
     Optional<Map<String, Object>> raise(
