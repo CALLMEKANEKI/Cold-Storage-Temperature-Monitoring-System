@@ -434,6 +434,9 @@ public final class ClientHandler implements Runnable {
 
         } catch (ProtocolException e) {
 
+            // Ghi alert trước khi trả ERROR: alert không bị mất nếu sensor ngắt kết nối, và ERROR chỉ đến sau khi alert đã lưu và phát.
+            reportAnomaly(e);
+
             sendError(
                 output,
                 e.getRefId().orElse(null),
@@ -441,8 +444,6 @@ public final class ClientHandler implements Runnable {
                 e.getMessage(),
                 e.isFatal()
             );
-
-            reportAnomaly(e);
 
             LOGGER.warn(
                 "Rejected message: {}",
