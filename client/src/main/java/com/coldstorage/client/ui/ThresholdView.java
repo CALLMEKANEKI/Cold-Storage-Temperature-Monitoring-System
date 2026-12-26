@@ -4,9 +4,12 @@ import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Sensor;
 import com.coldstorage.client.model.UpdateThresholdRequest;
 import com.coldstorage.client.model.User;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -44,12 +47,18 @@ public final class ThresholdView {
         subtitle.getStyleClass().add("muted");
 
         sensorBox.setConverter(new javafx.util.StringConverter<>() {
-            @Override public String toString(Sensor s) { return s == null ? "" : s.id() + " — " + s.name() + " (" + s.location() + ")"; }
+            @Override public String toString(Sensor s) {
+                return s == null ? "" : s.id() + " — " + s.name() + " (" + s.location() + ")";
+            }
             @Override public Sensor fromString(String s) { return null; }
         });
         sensorBox.setPrefWidth(520);
         sensorBox.setMaxWidth(Double.MAX_VALUE);
-        sensorBox.setOnAction(e -> { if (sensorBox.getValue() != null) loadSensor(sensorBox.getValue()); });
+        sensorBox.setOnAction(e -> {
+            if (sensorBox.getValue() != null) {
+                loadSensor(sensorBox.getValue());
+            }
+        });
 
         boolean admin = user.role() == User.Role.ADMIN;
         Label roleBanner = new Label(admin
@@ -74,7 +83,6 @@ public final class ThresholdView {
             f.setPrefWidth(220);
             f.setDisable(!admin);
         }
-        // Formatter tránh nhập chữ: số thực cho nhiệt/hysteresis, số nguyên cho breachCount
         minF.setTextFormatter(new TextFormatter<>(new DoubleStringConverter()));
         maxF.setTextFormatter(new TextFormatter<>(new DoubleStringConverter()));
         hystF.setTextFormatter(new TextFormatter<>(new DoubleStringConverter()));
@@ -121,80 +129,92 @@ public final class ThresholdView {
         return b;
     }
 
-    public VBox getRoot() { return root; }
+    public VBox getRoot() {
+        return root;
+    }
 
     public void load() {
-        try {
-            String keepId = sensorBox.getValue() == null ? null : sensorBox.getValue().id();
-            var sensors = api.sensors();
-            sensorBox.setItems(FXCollections.observableArrayList(sensors));
-            Sensor target = sensors.stream().filter(s -> keepId != null && s.id().equals(keepId)).findFirst()
+        Sensor keep = sensorBox.getValue();
+        api.sensors().whenComplete((sensors, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                status.setText("Lỗi tải danh sách cảm biến: " + messageOf(ex));
+                return;
+            }
+            sensorBox.getItems().setAll(sensors);
+            Sensor target = sensors.stream()
+                .filter(s -> keep != null && s.id().equals(keep.id()))
+                .findFirst()
                 .orElse(sensors.isEmpty() ? null : sensors.get(0));
+            sensorBox.setValue(target);
             if (target != null) {
-                sensorBox.setValue(target);
                 loadSensor(target);
             }
-        } catch (Exception ex) {
-            status.setText("Lỗi tải danh sách cảm biến: " + ex.getMessage());
-        }
+        }));
     }
 
     public void loadSensor(Sensor sensor) {
-        if (sensor == null) return;
-        try {
-            var t = api.threshold(sensor.id());
+        if (sensor == null) {
+            return;
+        }
+        api.threshold(sensor.id()).whenComplete((t, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                status.setText("Lỗi tải ngưỡng " + sensor.id() + ": " + messageOf(ex));
+                return;
+            }
             minF.setText(UiFormat.oneDecimal(t.minTemp()));
             maxF.setText(UiFormat.oneDecimal(t.maxTemp()));
             breachF.setText(String.valueOf(t.breachCount()));
             hystF.setText(UiFormat.oneDecimal(t.hysteresis()));
             currentMin.setText(UiFormat.temp(t.minTemp()));
             currentMax.setText(UiFormat.temp(t.maxTemp()));
-            currentDetail.setText("Đang cấu hình: " + sensor.id() + " — " + sensor.name() + " (" + sensor.location()
-                + ") • Cập nhật: " + UiFormat.time(t.updatedAt()));
+            currentDetail.setText("Đang cấu hình: " + sensor.id() + " — " + sensor.name() + " ("
+                + sensor.location() + ") • Cập nhật: " + UiFormat.time(t.updatedAt()));
             status.setText("");
-        } catch (Exception ex) {
-            status.setText("Lỗi tải ngưỡng " + sensor.id() + ": " + ex.getMessage());
-        }
+        }));
     }
 
     private void confirmSave() {
         Sensor s = sensorBox.getValue();
-        if (s == null) { status.setText("Chưa chọn cảm biến."); return; }
+        if (s == null) {
+            status.setText("Chưa chọn cảm biến.");
+            return;
+        }
         UpdateThresholdRequest req;
         try {
-            req = new UpdateThresholdRequest(
-                parseDouble(minF, "Ngưỡng tối thiểu"),
-                parseDouble(maxF, "Ngưỡng tối đa"),
-                parseInt(breachF),
+            req = new UpdateThresholdRequest(parseDouble(minF, "Ngưỡng tối thiểu"),
+                parseDouble(maxF, "Ngưỡng tối đa"), parseInt(breachF),
                 parseDouble(hystF, "Hysteresis"));
             req.validate();
         } catch (Exception ex) {
             status.setText("Kiểm tra hợp lệ: " + ex.getMessage());
             return;
         }
-        javafx.scene.control.Alert dialog = new javafx.scene.control.Alert(
-            javafx.scene.control.Alert.AlertType.CONFIRMATION);
+        Alert dialog = new Alert(Alert.AlertType.CONFIRMATION);
         dialog.setTitle("Xác nhận lưu thay đổi ngưỡng");
         dialog.setHeaderText("Bạn có chắc chắn muốn cập nhật ngưỡng cho " + s.id() + " không?");
         dialog.setContentText("Mới: %s đến %s • Số lần vượt liên tiếp: %d • Hysteresis: %s °C"
-            .formatted(UiFormat.temp(req.minTemp()), UiFormat.temp(req.maxTemp()), req.breachCount(), req.hysteresis()));
+            .formatted(UiFormat.temp(req.minTemp()), UiFormat.temp(req.maxTemp()),
+                req.breachCount(), req.hysteresis()));
         dialog.showAndWait().ifPresent(btn -> {
-            if (btn == javafx.scene.control.ButtonType.OK) {
-                try {
-                    api.updateThreshold(s.id(), req);
+            if (btn == ButtonType.OK) {
+                api.updateThreshold(s.id(), req).whenComplete((t, ex) -> Platform.runLater(() -> {
+                    if (ex != null) {
+                        status.setText("Lỗi lưu ngưỡng: " + messageOf(ex));
+                        return;
+                    }
                     status.setText("Đã lưu ngưỡng mới cho " + s.id() + ": "
                         + UiFormat.temp(req.minTemp()) + " đến " + UiFormat.temp(req.maxTemp()) + ".");
                     loadSensor(s);
-                } catch (Exception ex) {
-                    status.setText("Lỗi lưu ngưỡng: " + ex.getMessage());
-                }
+                }));
             }
         });
     }
 
     static double parseDouble(TextField field, String name) {
         String text = field.getText() == null ? "" : field.getText().trim();
-        if (text.isEmpty()) throw new IllegalArgumentException(name + " không được trống.");
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException(name + " không được trống.");
+        }
         try {
             return Double.parseDouble(text);
         } catch (NumberFormatException ex) {
@@ -204,11 +224,18 @@ public final class ThresholdView {
 
     static int parseInt(TextField field) {
         String text = field.getText() == null ? "" : field.getText().trim();
-        if (text.isEmpty()) throw new IllegalArgumentException("Số lần vượt liên tiếp không được trống.");
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("Số lần vượt liên tiếp không được trống.");
+        }
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("Số lần vượt liên tiếp phải là số nguyên từ 1 đến 10.", ex);
         }
+    }
+
+    private String messageOf(Throwable ex) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
     }
 }

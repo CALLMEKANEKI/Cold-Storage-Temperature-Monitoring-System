@@ -4,6 +4,7 @@ import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Alert;
 import com.coldstorage.client.model.Sensor;
 import java.util.List;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -18,7 +19,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, bộ lọc 2 hàng rõ ràng, bảng + панель chi tiết. */
+/** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, bộ lọc 2 hàng rõ ràng, bảng + panel chi tiết. */
 public final class AlertsView {
     private final DashboardApi api;
     private final ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả", "Chưa ACK", "Đã ACK"));
@@ -79,10 +80,8 @@ public final class AlertsView {
         filters.add(field("Mức độ (Severity)", severityBox), 1, 0);
         filters.add(field("Loại cảnh báo", typeBox), 2, 0);
         filters.add(field("Cảm biến", sensorBox), 3, 0);
-        HBox filterActions = new HBox(10, apply, reset);
-        filters.add(filterActions, 4, 0);
+        filters.add(new HBox(10, apply, reset), 4, 0);
         filters.getRowConstraints().add(new javafx.scene.layout.RowConstraints());
-        // căn nút ngang hàng với combo bằng cách đặt ở hàng 0 với padding top qua VBox wrapper đơn giản
 
         ackBtn.getStyleClass().add("primary");
         ackBtn.setMaxWidth(Double.MAX_VALUE);
@@ -124,8 +123,7 @@ public final class AlertsView {
         box.setPrefWidth(185);
         Label l = new Label(caption);
         l.getStyleClass().add("field-label");
-        VBox v = new VBox(6, l, box);
-        return v;
+        return new VBox(6, l, box);
     }
 
     private VBox statCard(String caption, Label value) {
@@ -156,52 +154,70 @@ public final class AlertsView {
         return c;
     }
 
-    public VBox getRoot() { return root; }
+    public VBox getRoot() {
+        return root;
+    }
 
     public void refresh() {
-        try {
-            ensureSensorItems();
-            var open = api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100).items();
-            allOpen = open;
-            statTotal.setText(String.valueOf(open.size()));
-            statCritical.setText(String.valueOf(open.stream().filter(a -> a.severity() == Alert.Severity.CRITICAL).count()));
-            statWarning.setText(String.valueOf(open.stream().filter(a -> a.severity() == Alert.Severity.WARNING).count()));
-            statOffline.setText(String.valueOf(open.stream().filter(a -> a.type() == Alert.Type.SENSOR_OFFLINE).count()));
+        api.sensors().thenCombine(
+            api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100),
+            (sensors, page) -> new RefreshData(sensors, page.items()))
+            .whenComplete((data, ex) -> Platform.runLater(() -> {
+                if (ex != null) {
+                    status.setText("Lỗi: " + messageOf(ex));
+                    return;
+                }
+                applyData(data);
+            }));
+    }
 
-            String st = statusBox.getValue();
-            String sev = severityBox.getValue();
-            String ty = typeBox.getValue();
-            String sid = sensorBox.getValue();
-            List<Alert> filtered = open.stream()
-                .filter(a -> st == null || st.equals("Tất cả") || (st.equals("Chưa ACK") && a.status() == Alert.Status.ACTIVE) || (st.equals("Đã ACK") && a.status() == Alert.Status.ACKNOWLEDGED))
-                .filter(a -> sev == null || sev.equals("Tất cả mức độ") || a.severity().name().equals(sev))
-                .filter(a -> ty == null || ty.equals("Tất cả loại") || a.type().name().equals(ty))
-                .filter(a -> sid == null || sid.equals("Tất cả cảm biến") || a.sensorId().equals(sid))
-                .toList();
-            table.setItems(FXCollections.observableArrayList(filtered));
-            status.setText("Danh sách cảnh báo (%d kết quả)".formatted(filtered.size()));
-            if (selected != null) {
-                filtered.stream().filter(a -> a.id() == selected.id()).findFirst()
-                    .ifPresentOrElse(a -> table.getSelectionModel().select(a), () -> selectFirstOrClear(filtered));
-            } else {
-                selectFirstOrClear(filtered);
-            }
-        } catch (Exception ex) {
-            status.setText("Lỗi: " + ex.getMessage());
+    private void applyData(RefreshData data) {
+        String currentSensor = sensorBox.getValue();
+        sensorBox.getItems().setAll(FXCollections.observableArrayList("Tất cả cảm biến"));
+        data.sensors().forEach(s -> sensorBox.getItems().add(s.id()));
+        sensorBox.setValue(currentSensor != null && sensorBox.getItems().contains(currentSensor)
+            ? currentSensor : "Tất cả cảm biến");
+
+        List<Alert> open = data.alerts();
+        allOpen = open;
+        statTotal.setText(String.valueOf(open.size()));
+        statCritical.setText(String.valueOf(open.stream()
+            .filter(a -> a.severity() == Alert.Severity.CRITICAL).count()));
+        statWarning.setText(String.valueOf(open.stream()
+            .filter(a -> a.severity() == Alert.Severity.WARNING).count()));
+        statOffline.setText(String.valueOf(open.stream()
+            .filter(a -> a.type() == Alert.Type.SENSOR_OFFLINE).count()));
+
+        String st = statusBox.getValue();
+        String sev = severityBox.getValue();
+        String ty = typeBox.getValue();
+        String sid = sensorBox.getValue();
+        List<Alert> filtered = open.stream()
+            .filter(a -> st == null || st.equals("Tất cả")
+                || (st.equals("Chưa ACK") && a.status() == Alert.Status.ACTIVE)
+                || (st.equals("Đã ACK") && a.status() == Alert.Status.ACKNOWLEDGED))
+            .filter(a -> sev == null || sev.equals("Tất cả mức độ") || a.severity().name().equals(sev))
+            .filter(a -> ty == null || ty.equals("Tất cả loại") || a.type().name().equals(ty))
+            .filter(a -> sid == null || sid.equals("Tất cả cảm biến") || a.sensorId().equals(sid))
+            .toList();
+        table.setItems(FXCollections.observableArrayList(filtered));
+        status.setText("Danh sách cảnh báo (%d kết quả)".formatted(filtered.size()));
+        if (selected != null) {
+            filtered.stream().filter(a -> a.id() == selected.id()).findFirst()
+                .ifPresentOrElse(a -> table.getSelectionModel().select(a),
+                    () -> selectFirstOrClear(filtered));
+        } else {
+            selectFirstOrClear(filtered);
         }
     }
 
     private void selectFirstOrClear(List<Alert> filtered) {
-        if (!filtered.isEmpty()) table.getSelectionModel().selectFirst();
-        else { selected = null; showDetail(null); }
-    }
-
-    private void ensureSensorItems() {
-        String current = sensorBox.getValue();
-        sensorBox.getItems().clear();
-        sensorBox.getItems().add("Tất cả cảm biến");
-        for (Sensor s : api.sensors()) sensorBox.getItems().add(s.id());
-        sensorBox.setValue(current != null && sensorBox.getItems().contains(current) ? current : "Tất cả cảm biến");
+        if (!filtered.isEmpty()) {
+            table.getSelectionModel().selectFirst();
+        } else {
+            selected = null;
+            showDetail(null);
+        }
     }
 
     private void showDetail(Alert a) {
@@ -213,7 +229,8 @@ public final class AlertsView {
             return;
         }
         detailTitle.setText("#" + a.id() + " • " + a.type());
-        String extra = a.acknowledgedBy() == null ? "" : "\nĐã ACK bởi: " + a.acknowledgedBy() + " lúc " + UiFormat.time(a.acknowledgedAt());
+        String extra = a.acknowledgedBy() == null ? ""
+            : "\nĐã ACK bởi: " + a.acknowledgedBy() + " lúc " + UiFormat.time(a.acknowledgedAt());
         detailBody.setText(
               "Mức độ: " + a.severity() + "\n"
             + "Cảm biến: " + a.sensorId() + "\n"
@@ -228,14 +245,26 @@ public final class AlertsView {
 
     private void acknowledge() {
         Alert a = table.getSelectionModel().getSelectedItem();
-        if (a == null) return;
-        try {
-            api.acknowledge(a.id());
-            long id = a.id();
-            refresh();
-            status.setText("Đã ACK cảnh báo #" + id);
-        } catch (Exception ex) {
-            status.setText("Lỗi ACK: " + ex.getMessage());
+        if (a == null) {
+            return;
         }
+        long id = a.id();
+        ackBtn.setDisable(true);
+        api.acknowledge(id).whenComplete((updated, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                status.setText("Lỗi ACK: " + messageOf(ex));
+                ackBtn.setDisable(false);
+                return;
+            }
+            status.setText("Đã ACK cảnh báo #" + id);
+            refresh();
+        }));
     }
+
+    private String messageOf(Throwable ex) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
+    }
+
+    private record RefreshData(List<Sensor> sensors, List<Alert> alerts) {}
 }

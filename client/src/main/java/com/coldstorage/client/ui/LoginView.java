@@ -26,14 +26,14 @@ public final class LoginView {
     private final CheckBox fakeBox = new CheckBox("Dùng dữ liệu giả (không cần server)");
     private final Label errorLabel = new Label();
     private final Button loginButton = new Button("Đăng nhập");
+    private boolean busy;
     private final Node root;
 
     public LoginView(ClientPreferences prefs, Handler handler) {
         serverField.setText(prefs.serverAddress().toString());
         serverField.setPromptText("localhost:8080");
-        passField.setText("admin123");
         fakeBox.setSelected(prefs.useFakeData());
-        serverField.disableProperty().bind(fakeBox.selectedProperty());
+        // B1: ô địa chỉ luôn nhập được kể cả khi tick dữ liệu giả (không disable).
 
         errorLabel.getStyleClass().add("error-banner");
         errorLabel.setWrapText(true);
@@ -51,6 +51,8 @@ public final class LoginView {
         loginButton.setMaxWidth(Double.MAX_VALUE);
         loginButton.setOnAction(e -> submit(handler));
         passField.setOnAction(e -> submit(handler));
+        userField.setOnAction(e -> submit(handler));
+        serverField.setOnAction(e -> submit(handler));
 
         Label roleNote = new Label("Phân quyền MVP: ADMIN (Toàn quyền) • VIEWER (Chỉ xem)");
         roleNote.getStyleClass().add("muted");
@@ -85,15 +87,24 @@ public final class LoginView {
     }
 
     private void submit(Handler handler) {
+        // B4: chặn cả click lẫn Enter gửi lần hai khi đang đăng nhập.
+        if (busy) {
+            return;
+        }
         String username = userField.getText() == null ? "" : userField.getText().trim();
         String password = passField.getText() == null ? "" : passField.getText();
         Optional<String> error = validateLogin(username, password);
-        if (error.isPresent()) { showError(error.get()); return; }
+        if (error.isPresent()) {
+            showError(error.get());
+            return;
+        }
         ServerAddress address;
         try {
-            address = fakeBox.isSelected() ? ServerAddress.parse(ServerAddress.DEFAULT_TEXT)
-                                           : ServerAddress.parse(serverField.getText());
-        } catch (IllegalArgumentException ex) { showError(ex.getMessage()); return; }
+            address = parseServerAddress(serverField.getText());
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+            return;
+        }
         clearError();
         setBusy(true);
         handler.onLogin(this, address, fakeBox.isSelected(), username, password);
@@ -113,11 +124,19 @@ public final class LoginView {
     }
 
     public void setBusy(boolean busy) {
+        this.busy = busy;
         loginButton.setDisable(busy);
         loginButton.setText(busy ? "Đang đăng nhập..." : "Đăng nhập");
     }
 
-    public Node getRoot() { return root; }
+    public Node getRoot() {
+        return root;
+    }
+
+    /** B1: một đường parse địa chỉ duy nhất cho toàn client; mặc định duy nhất localhost:8080. */
+    static ServerAddress parseServerAddress(String text) {
+        return ServerAddress.parse(text);
+    }
 
     static Optional<String> validateLogin(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {

@@ -5,10 +5,14 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+/** Bộ định dạng thuần Java cho giao diện (test được không cần khởi chạy JavaFX). */
 final class UiFormat {
-    static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
-    static final DateTimeFormatter TIME_SHORT = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
-    static final DateTimeFormatter TIME_HM = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter TIME = DateTimeFormatter
+        .ofPattern("dd/MM/yyyy HH:mm:ss").withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter TIME_SHORT = DateTimeFormatter
+        .ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter TIME_HM = DateTimeFormatter
+        .ofPattern("HH:mm").withZone(ZoneId.systemDefault());
 
     private UiFormat() {}
 
@@ -16,12 +20,20 @@ final class UiFormat {
         return instant == null ? "--" : TIME.format(instant);
     }
 
-    static String temp(double value) {
-        return "%.1f °C".formatted(value);
+    static String timeShort(Instant instant) {
+        return instant == null ? "--" : TIME_SHORT.format(instant);
     }
 
-    static String hum(double value) {
-        return "%.1f %%".formatted(value);
+    static String timeHm(Instant instant) {
+        return instant == null ? "--" : TIME_HM.format(instant);
+    }
+
+    static String temp(Double value) {
+        return value == null ? "--" : "%.1f °C".formatted(value);
+    }
+
+    static String hum(Double value) {
+        return value == null ? "-- %" : "%.1f %%".formatted(value);
     }
 
     static String oneDecimal(double value) {

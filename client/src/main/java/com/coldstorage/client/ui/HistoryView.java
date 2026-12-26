@@ -1,13 +1,23 @@
 package com.coldstorage.client.ui;
 
 import com.coldstorage.client.api.DashboardApi;
-import com.coldstorage.client.model.*;
-import java.time.*;
+import com.coldstorage.client.model.Sensor;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 
 /** Màn 04 - Lịch sử số đo (Stitch 04): lọc sensor/thời gian/interval, bảng số làm tròn 1 chữ số thập phân. */
 public final class HistoryView {
@@ -16,7 +26,7 @@ public final class HistoryView {
     private final ComboBox<String> intervalBox = new ComboBox<>(FXCollections.observableArrayList("raw", "1m", "5m", "1h"));
     private final DatePicker fromPicker = new DatePicker(LocalDate.now().minusDays(1));
     private final DatePicker toPicker = new DatePicker(LocalDate.now());
-    private final TableView<ReadingPoint> table = new TableView<>();
+    private final TableView<com.coldstorage.client.model.ReadingPoint> table = new TableView<>();
     private final Label status = new Label();
     private final VBox root;
 
@@ -40,10 +50,15 @@ public final class HistoryView {
         load.getStyleClass().add("primary");
         load.setOnAction(e -> load());
         Button clear = new Button("Xóa bộ lọc");
-        clear.setOnAction(e -> { intervalBox.setValue("5m"); fromPicker.setValue(LocalDate.now().minusDays(1)); toPicker.setValue(LocalDate.now()); load(); });
+        clear.setOnAction(e -> {
+            intervalBox.setValue("5m");
+            fromPicker.setValue(LocalDate.now().minusDays(1));
+            toPicker.setValue(LocalDate.now());
+            load();
+        });
 
-        HBox bar = new HBox(10, new Label("Cảm biến"), sensorBox, new Label("Từ"), fromPicker, new Label("Đến"), toPicker,
-            new Label("Interval"), intervalBox, load, clear);
+        HBox bar = new HBox(10, new Label("Cảm biến"), sensorBox, new Label("Từ"), fromPicker,
+            new Label("Đến"), toPicker, new Label("Interval"), intervalBox, load, clear);
         bar.setSpacing(8);
 
         VBox card = new VBox(12, bar, status, table);
@@ -60,25 +75,61 @@ public final class HistoryView {
     }
 
     @SuppressWarnings("unchecked")
-    private TableColumn<ReadingPoint, String> col(String title, java.util.function.Function<ReadingPoint, String> fn) {
-        TableColumn<ReadingPoint, String> c = new TableColumn<>(title);
+    private TableColumn<com.coldstorage.client.model.ReadingPoint, String> col(
+        String title, java.util.function.Function<com.coldstorage.client.model.ReadingPoint, String> fn) {
+        TableColumn<com.coldstorage.client.model.ReadingPoint, String> c = new TableColumn<>(title);
         c.setCellValueFactory(d -> new SimpleStringProperty(fn.apply(d.getValue())));
         return c;
     }
 
-    public VBox getRoot() { return root; }
+    public VBox getRoot() {
+        return root;
+    }
 
     public void load() {
-        try {
-            if (sensorBox.getItems().isEmpty()) api.sensors().forEach(s -> sensorBox.getItems().add(s.id()));
-            if (sensorBox.getValue() == null && !sensorBox.getItems().isEmpty()) sensorBox.setValue(sensorBox.getItems().get(0));
-            String id = sensorBox.getValue(); if (id == null) return;
-            Instant from = (fromPicker.getValue() == null ? LocalDate.now().minusDays(1) : fromPicker.getValue()).atStartOfDay(ZoneId.systemDefault()).toInstant();
-            Instant to = (toPicker.getValue() == null ? LocalDate.now() : toPicker.getValue()).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
-            if (!to.isAfter(from)) to = from.plusSeconds(86400);
-            var h = api.readings(id, from, to, intervalBox.getValue());
+        if (sensorBox.getItems().isEmpty()) {
+            api.sensors().whenComplete((sensors, ex) -> Platform.runLater(() -> {
+                if (ex != null) {
+                    status.setText("Lỗi tải sensor: " + messageOf(ex));
+                    return;
+                }
+                sensorBox.getItems().setAll(sensors.stream().map(Sensor::id).toList());
+                if (!sensors.isEmpty()) {
+                    sensorBox.setValue(sensors.get(0).id());
+                    fetchReadings();
+                }
+            }));
+            return;
+        }
+        fetchReadings();
+    }
+
+    private void fetchReadings() {
+        String id = sensorBox.getValue();
+        if (id == null) {
+            return;
+        }
+        Instant from = (fromPicker.getValue() == null ? LocalDate.now().minusDays(1) : fromPicker.getValue())
+            .atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Instant to = (toPicker.getValue() == null ? LocalDate.now() : toPicker.getValue())
+            .plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        if (!to.isAfter(from)) {
+            to = from.plusSeconds(86400);
+        }
+        String interval = intervalBox.getValue();
+        api.readings(id, from, to, interval).whenComplete((h, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                status.setText("Lỗi: " + messageOf(ex));
+                return;
+            }
             table.setItems(FXCollections.observableArrayList(h.points()));
-            status.setText("Hiển thị %d trong tổng số điểm (tối đa 2000). Sensor: %s, interval: %s.".formatted(h.points().size(), id, intervalBox.getValue()));
-        } catch (Exception ex) { status.setText("Lỗi: " + ex.getMessage()); }
+            status.setText("Hiển thị %d trong tổng số điểm (tối đa 2000). Sensor: %s, interval: %s."
+                .formatted(h.points().size(), id, interval));
+        }));
+    }
+
+    private String messageOf(Throwable ex) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
     }
 }

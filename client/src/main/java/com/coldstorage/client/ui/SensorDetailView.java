@@ -1,16 +1,31 @@
 package com.coldstorage.client.ui;
 
 import com.coldstorage.client.api.DashboardApi;
-import com.coldstorage.client.model.*;
-import java.time.*;
+import com.coldstorage.client.model.Reading;
+import com.coldstorage.client.model.ReadingPoint;
+import com.coldstorage.client.model.Sensor;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.scene.chart.*;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.geometry.Pos;
+import javafx.scene.chart.LineChart;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.XYChart;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 /** Màn 03 - Chi tiết cảm biến (Stitch 03): thẻ thông tin, biểu đồ nhiệt độ theo mốc giờ thật, bảng 5 số đo gần nhất. */
@@ -45,7 +60,7 @@ public final class SensorDetailView {
         sensorBox.setPrefWidth(340);
 
         HBox topBar = new HBox(10, new Label("Chuyển cảm biến"), sensorBox);
-        topBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        topBar.setAlignment(Pos.CENTER_LEFT);
 
         HBox cards = new HBox(12,
             infoCard("Nhiệt độ hiện tại", tempNow, tempRange),
@@ -57,8 +72,8 @@ public final class SensorDetailView {
         xAxis.setLabel("Thời gian");
         xAxis.setTickLabelFormatter(new StringConverter<>() {
             @Override public String toString(Number v) {
-                return Instant.ofEpochSecond(v.longValue()).atZone(ZoneId.systemDefault()).format(
-                    DateTimeFormatter.ofPattern("HH:mm"));
+                return Instant.ofEpochSecond(v.longValue()).atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("HH:mm"));
             }
             @Override public Number fromString(String s) { return 0; }
         });
@@ -68,8 +83,9 @@ public final class SensorDetailView {
         chart.setCreateSymbols(false);
         chart.setAnimated(false);
 
-        HBox rangeBar = new HBox(8, rangeButton("1h qua", 3600, "raw"), rangeButton("6h qua", 21600, "1m"),
-            rangeButton("24h qua", 86400, "5m"), rangeButton("7 ngày qua", 7 * 86400, "1h"));
+        HBox rangeBar = new HBox(8, rangeButton("1h qua", 3600, "raw"),
+            rangeButton("6h qua", 21600, "1m"), rangeButton("24h qua", 86400, "5m"),
+            rangeButton("7 ngày qua", 7 * 86400, "1h"));
         Label rangeHint = new Label("Khoảng dài dùng interval 1m/5m/1h để tối đa 2000 điểm (docs/API.md).");
         rangeHint.getStyleClass().add("muted");
 
@@ -94,8 +110,13 @@ public final class SensorDetailView {
         ToggleButton b = new ToggleButton(label);
         b.setToggleGroup(rangeGroup);
         b.getStyleClass().add("range-btn");
-        if ("1h qua".equals(label)) b.setSelected(true);
-        b.setOnAction(e -> { currentRange = label; loadRange(seconds, interval); });
+        if ("1h qua".equals(label)) {
+            b.setSelected(true);
+        }
+        b.setOnAction(e -> {
+            currentRange = label;
+            loadRange(seconds, interval);
+        });
         b.setUserData(new long[]{seconds});
         b.setId(interval);
         return b;
@@ -105,7 +126,9 @@ public final class SensorDetailView {
         value.getStyleClass().add("stat-value-sm");
         sub.getStyleClass().add("muted");
         sub.setWrapText(true);
-        if (sub.getText() == null) sub.setText("");
+        if (sub.getText() == null) {
+            sub.setText("");
+        }
         VBox box = new VBox(4, new Label(caption), value, sub);
         box.getStyleClass().add("card");
         box.setPadding(new Insets(14));
@@ -129,83 +152,136 @@ public final class SensorDetailView {
         return c;
     }
 
-    public VBox getRoot() { return root; }
+    public VBox getRoot() {
+        return root;
+    }
 
     public void selectSensor(String sensorId) {
-        if (sensorId == null) return;
-        ensureSensors();
-        sensorBox.getItems().stream().filter(s -> s.id().equals(sensorId)).findFirst()
-            .ifPresent(s -> { sensorBox.setValue(s); load(); });
+        if (sensorId == null) {
+            return;
+        }
+        load(() -> {
+            sensorBox.getItems().stream().filter(s -> s.id().equals(sensorId)).findFirst()
+                .ifPresent(sensorBox::setValue);
+            load();
+        });
     }
 
     public void load() {
-        ensureSensors();
-        if (sensorBox.getValue() == null) return;
+        load(() -> {
+            if (sensorBox.getValue() == null && !sensorBox.getItems().isEmpty()) {
+                sensorBox.setValue(sensorBox.getItems().get(0));
+            }
+            loadRangeFromSelection();
+        });
+    }
+
+    private void load(Runnable afterSensors) {
+        api.sensors().whenComplete((sensors, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                infoLine.setText("Lỗi tải danh sách cảm biến: " + messageOf(ex));
+                return;
+            }
+            Sensor keep = sensorBox.getValue();
+            sensorBox.getItems().setAll(sensors);
+            Sensor target = sensors.stream()
+                .filter(s -> keep != null && s.id().equals(keep.id()))
+                .findFirst()
+                .orElse(sensors.isEmpty() ? null : sensors.get(0));
+            sensorBox.setValue(target);
+            afterSensors.run();
+        }));
+    }
+
+    private void loadRangeFromSelection() {
         ToggleButton sel = (ToggleButton) rangeGroup.getSelectedToggle();
-        long seconds = 3600; String interval = "raw";
-        if (sel != null) { seconds = ((long[]) sel.getUserData())[0]; interval = sel.getId(); }
+        long seconds = 3600;
+        String interval = "raw";
+        if (sel != null) {
+            seconds = ((long[]) sel.getUserData())[0];
+            interval = sel.getId();
+        }
         loadRange(seconds, interval);
     }
 
-    private void ensureSensors() {
-        if (sensorBox.getItems().isEmpty()) {
-            try { sensorBox.setItems(FXCollections.observableArrayList(api.sensors())); } catch (Exception ignored) {}
-        } else {
-            try { sensorBox.setItems(FXCollections.observableArrayList(api.sensors())); } catch (Exception ignored) {}
-        }
-        if (sensorBox.getValue() == null && !sensorBox.getItems().isEmpty()) sensorBox.setValue(sensorBox.getItems().get(0));
-    }
-
     private void loadRange(long seconds, String interval) {
-        try {
-            Sensor s = sensorBox.getValue(); if (s == null) return;
-            s = api.sensor(s.id());
-            infoLine.setText("%s — %s | Khu vực: %s | Trạng thái: %s | Ngưỡng cho phép: %s đến %s"
-                .formatted(s.id(), s.name(), s.location(), s.status(), UiFormat.temp(s.threshold().minTemp()), UiFormat.temp(s.threshold().maxTemp())));
-            tempNow.setText(s.latestReading() == null ? "--" : UiFormat.temp(s.latestReading().temperature()));
-            humNow.setText(s.latestReading() == null ? "--" : UiFormat.hum(s.latestReading().humidity()));
-            updatedAt.setText(UiFormat.time(s.lastSeenAt()));
-            alertsNow.setText(s.activeAlertCount() + " cảnh báo");
-
-            Instant to = Instant.now(); Instant from = to.minusSeconds(seconds);
-            var hist = api.readings(s.id(), from, to, interval);
-            XYChart.Series<Number, Number> tempSeries = new XYChart.Series<>();
-            tempSeries.setName("Nhiệt độ (°C)");
-            double min = Double.MAX_VALUE, max = -Double.MAX_VALUE, sum = 0, hMin = Double.MAX_VALUE, hMax = -Double.MAX_VALUE, hSum = 0;
-            for (ReadingPoint p : hist.points()) {
-                tempSeries.getData().add(new XYChart.Data<>(p.ts().getEpochSecond(), p.temperature()));
-                min = Math.min(min, p.temperature()); max = Math.max(max, p.temperature()); sum += p.temperature();
-                hMin = Math.min(hMin, p.humidity()); hMax = Math.max(hMax, p.humidity()); hSum += p.humidity();
-            }
-            chart.getData().setAll(tempSeries);
-            xAxis.setAutoRanging(false);
-            xAxis.setLowerBound(from.getEpochSecond());
-            xAxis.setUpperBound(to.getEpochSecond());
-            xAxis.setTickUnit(Math.max(60, seconds / 6.0));
-            if (!hist.points().isEmpty()) {
-                yAxis.setAutoRanging(false);
-                double lo = Math.min(min, s.threshold().minTemp()) - 1;
-                double hi = Math.max(max, s.threshold().maxTemp()) + 1;
-                yAxis.setLowerBound(Math.floor(lo));
-                yAxis.setUpperBound(Math.ceil(hi));
-                yAxis.setTickUnit(Math.max(1, (hi - lo) / 6));
-                int n = hist.points().size();
-                tempRange.setText("Thấp: %s | TB: %s | Cao: %s".formatted(UiFormat.temp(min), UiFormat.temp(sum / n), UiFormat.temp(max)));
-                humRange.setText("Thấp: %s | TB: %s | Cao: %s".formatted(UiFormat.hum(hMin), UiFormat.hum(hSum / n), UiFormat.hum(hMax)));
-                chart.setTitle("Xu hướng nhiệt độ (" + currentRange + ", " + n + " điểm)");
-                var pts = hist.points();
-                List<Reading> last = new ArrayList<>();
-                for (int i = pts.size() - 1; i >= 0 && last.size() < 5; i--) {
-                    ReadingPoint p = pts.get(i);
-                    last.add(new Reading(p.temperature(), p.humidity(), false, p.ts()));
+        Sensor selected = sensorBox.getValue();
+        if (selected == null) {
+            return;
+        }
+        String id = selected.id();
+        Instant to = Instant.now();
+        Instant from = to.minusSeconds(seconds);
+        api.sensor(id).thenCombine(api.readings(id, from, to, interval),
+            (sensor, hist) -> new DetailData(sensor, hist))
+            .whenComplete((data, ex) -> Platform.runLater(() -> {
+                if (ex != null) {
+                    infoLine.setText("Lỗi: " + messageOf(ex));
+                    return;
                 }
-                recent.setItems(FXCollections.observableArrayList(last));
+                render(data.sensor(), data.history(), from, to);
+            }));
+    }
+
+    private void render(Sensor s, com.coldstorage.client.model.ReadingHistory hist,
+                        Instant from, Instant to) {
+        infoLine.setText("%s — %s | Khu vực: %s | Trạng thái: %s | Ngưỡng cho phép: %s đến %s"
+            .formatted(s.id(), s.name(), s.location(), s.status(),
+                UiFormat.temp(s.threshold().minTemp()), UiFormat.temp(s.threshold().maxTemp())));
+        tempNow.setText(s.latestReading() == null ? "--" : UiFormat.temp(s.latestReading().temperature()));
+        humNow.setText(s.latestReading() == null ? "--" : UiFormat.hum(s.latestReading().humidity()));
+        updatedAt.setText(UiFormat.time(s.lastSeenAt()));
+        alertsNow.setText(s.activeAlertCount() + " cảnh báo");
+
+        XYChart.Series<Number, Number> tempSeries = new XYChart.Series<>();
+        tempSeries.setName("Nhiệt độ (°C)");
+        double min = Double.MAX_VALUE;
+        double max = -Double.MAX_VALUE;
+        double sum = 0;
+        double hMin = Double.MAX_VALUE;
+        double hMax = -Double.MAX_VALUE;
+        double hSum = 0;
+        for (ReadingPoint p : hist.points()) {
+            tempSeries.getData().add(new XYChart.Data<>(p.ts().getEpochSecond(), p.temperature()));
+            min = Math.min(min, p.temperature());
+            max = Math.max(max, p.temperature());
+            sum += p.temperature();
+            hMin = Math.min(hMin, p.humidity());
+            hMax = Math.max(hMax, p.humidity());
+            hSum += p.humidity();
+        }
+        chart.getData().setAll(tempSeries);
+        xAxis.setAutoRanging(false);
+        xAxis.setLowerBound(from.getEpochSecond());
+        xAxis.setUpperBound(to.getEpochSecond());
+        xAxis.setTickUnit(Math.max(60, (to.getEpochSecond() - from.getEpochSecond()) / 6.0));
+        if (!hist.points().isEmpty()) {
+            yAxis.setAutoRanging(false);
+            double lo = Math.min(min, s.threshold().minTemp()) - 1;
+            double hi = Math.max(max, s.threshold().maxTemp()) + 1;
+            yAxis.setLowerBound(Math.floor(lo));
+            yAxis.setUpperBound(Math.ceil(hi));
+            yAxis.setTickUnit(Math.max(1, (hi - lo) / 6));
+            int n = hist.points().size();
+            tempRange.setText("Thấp: %s | TB: %s | Cao: %s".formatted(
+                UiFormat.temp(min), UiFormat.temp(sum / n), UiFormat.temp(max)));
+            humRange.setText("Thấp: %s | TB: %s | Cao: %s".formatted(
+                UiFormat.hum(hMin), UiFormat.hum(hSum / n), UiFormat.hum(hMax)));
+            chart.setTitle("Xu hướng nhiệt độ (" + currentRange + ", " + n + " điểm)");
+            List<Reading> last = new ArrayList<>();
+            List<ReadingPoint> pts = hist.points();
+            for (int i = pts.size() - 1; i >= 0 && last.size() < 5; i--) {
+                ReadingPoint p = pts.get(i);
+                last.add(new Reading(p.temperature(), p.humidity(), false, p.ts()));
             }
-            // Cập nhật lựa chọn trong combo theo sensor mới nhất từ API
-            final String sensorId = s.id();
-            sensorBox.getItems().stream().filter(x -> x.id().equals(sensorId)).findFirst().ifPresent(sensorBox::setValue);
-        } catch (Exception ex) {
-            infoLine.setText("Lỗi: " + ex.getMessage());
+            recent.setItems(FXCollections.observableArrayList(last));
         }
     }
+
+    private String messageOf(Throwable ex) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
+    }
+
+    private record DetailData(Sensor sensor, com.coldstorage.client.model.ReadingHistory history) {}
 }
