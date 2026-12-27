@@ -27,7 +27,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /** Bản nối server thật: REST HttpClient.sendAsync + WebSocket ping 25s, reconnect backoff 1s..30s. */
@@ -41,10 +44,14 @@ public final class HttpDashboardApi implements DashboardApi {
     private volatile String token;
     private volatile boolean running;
     private volatile WebSocket ws;
+    private volatile ScheduledFuture<?> pingTask;
+    private final AtomicLong backoffSeconds = new AtomicLong(1);
+    private final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
     private Consumer<RealtimeEvents.ReadingNew> onReading = e -> {};
     private Consumer<RealtimeEvents.SensorStatus> onStatus = e -> {};
     private Consumer<Alert> onRaised = e -> {};
     private Consumer<Alert> onUpdated = e -> {};
+    private Consumer<Boolean> onConnectionStatus = connected -> {};
 
     public HttpDashboardApi(ServerAddress address) {
         this.address = address;
@@ -188,9 +195,34 @@ public final class HttpDashboardApi implements DashboardApi {
     }
 
     @Override
+    public void setOnConnectionStatus(Consumer<Boolean> handler) {
+        onConnectionStatus = handler == null ? connected -> {} : handler;
+    }
+
+    @Override
     public void startRealtime() {
         running = true;
-        connect(1);
+        backoffSeconds.set(1);
+        reconnectScheduled.set(false);
+        connect(0);
+    }
+
+    private void scheduleReconnect() {
+        if (!running || !reconnectScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        cancelPing();
+        onConnectionStatus.accept(false);
+        long delay = backoffSeconds.getAndUpdate(cur -> Math.min(cur * 2, 30));
+        connect(delay);
+    }
+
+    private void cancelPing() {
+        ScheduledFuture<?> current = pingTask;
+        if (current != null) {
+            current.cancel(false);
+            pingTask = null;
+        }
     }
 
     private void connect(long delaySeconds) {
@@ -201,6 +233,7 @@ public final class HttpDashboardApi implements DashboardApi {
             if (!running) {
                 return;
             }
+            reconnectScheduled.set(false);
             HttpClient.newHttpClient().newWebSocketBuilder()
                 .buildAsync(address.webSocketUri(token == null ? "" : token), new WebSocket.Listener() {
                     private final StringBuilder buffer = new StringBuilder();
@@ -217,36 +250,34 @@ public final class HttpDashboardApi implements DashboardApi {
 
                     @Override
                     public void onError(WebSocket socket, Throwable error) {
-                        if (running) {
-                            connect(Math.min(delaySeconds * 2, 30));
-                        }
+                        scheduleReconnect();
                     }
 
                     @Override
                     public CompletionStage<?> onClose(WebSocket socket, int statusCode, String reason) {
-                        if (running) {
-                            connect(Math.min(delaySeconds * 2, 30));
-                        }
+                        scheduleReconnect();
                         return WebSocket.Listener.super.onClose(socket, statusCode, reason);
                     }
                 })
                 .thenAccept(socket -> {
                     ws = socket;
-                    scheduler.scheduleAtFixedRate(() -> {
+                    backoffSeconds.set(1);
+                    cancelPing();
+                    pingTask = scheduler.scheduleAtFixedRate(() -> {
                         try {
                             socket.sendText("{\"action\":\"ping\"}", true);
                         } catch (Exception ignored) {
-                            // reconnect sẽ xử lý ở onError/onClose
+                            scheduleReconnect();
                         }
                     }, 25, 25, TimeUnit.SECONDS);
-                    // Sau mỗi lần kết nối lại, đồng bộ trạng thái qua REST (docs/API.md mục 4)
-                    sensors();
-                    alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100);
+                    // Sau mỗi lần kết nối lại, đồng bộ trạng thái qua REST và thông báo UI (docs/API.md mục 4)
+                    CompletableFuture.allOf(
+                        sensors(),
+                        alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100)
+                    ).whenComplete((v, err) -> onConnectionStatus.accept(true));
                 })
                 .exceptionally(error -> {
-                    if (running) {
-                        connect(Math.min(delaySeconds * 2, 30));
-                    }
+                    scheduleReconnect();
                     return null;
                 });
         }, delaySeconds, TimeUnit.SECONDS);
@@ -272,6 +303,7 @@ public final class HttpDashboardApi implements DashboardApi {
     @Override
     public void stopRealtime() {
         running = false;
+        cancelPing();
         scheduler.shutdownNow();
         WebSocket current = ws;
         if (current != null) {
