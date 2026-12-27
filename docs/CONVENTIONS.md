@@ -30,7 +30,7 @@ Gợi ý chia package trong `server/` (giúp BE và Lead ít đụng file nhau):
 | `protocol` | BE | Parse/validate message theo `PROTOCOL.md` |
 | `alert` | BE | Alert engine |
 | `repository` | BE | Truy cập DB (JDBC + HikariCP) |
-| `api` | Lead | REST (Javalin) |
+| `api` | Lead | REST + WebSocket tự cài trên ServerSocket (không dùng Javalin) |
 | `ws` | Lead | WebSocket |
 | `auth` | Lead | JWT, BCrypt |
 

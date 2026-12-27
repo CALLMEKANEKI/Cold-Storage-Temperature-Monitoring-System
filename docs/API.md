@@ -14,7 +14,6 @@
 | Xác thực | `Authorization: Bearer <jwt>` (JWT, hết hạn sau 8 giờ) |
 | Phân quyền | `ADMIN`: toàn quyền. `VIEWER`: chỉ các endpoint `GET` |
 | CORS | Cho phép origin `http://localhost:*` khi chạy dev |
-| Dashboard tĩnh | Server phục vụ thư mục `web/` tại `/` (production/demo) |
 
 Cột **Ưu tiên**: `MVP` = bắt buộc, `Mở rộng` = chỉ làm khi MVP xong.
 
