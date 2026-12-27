@@ -88,6 +88,7 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 |---|---|---|
 | `TCP_PORT` | `9000` | Cổng TCP cho sensor |
 | `HTTP_PORT` | `8080` | Cổng REST và WebSocket |
+| `TCP_MAX_CONNECTIONS` | `256` | Số kết nối sensor đồng thời tối đa (mỗi sensor giữ một kết nối); vượt mức này kết nối mới bị đóng ngay và ghi log |
 | `POSTGRES_HOST` | `localhost` | Host PostgreSQL |
 | `POSTGRES_PORT` | `5432` | Cổng PostgreSQL |
 | `POSTGRES_DB` | `coldstorage` | Tên database |
@@ -96,6 +97,20 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | xem `.env.example` | Bắt buộc khi bảng `users` trống; mật khẩu lưu dưới dạng BCrypt hash |
 | `VIEWER_USERNAME`, `VIEWER_PASSWORD` | xem `.env.example` | Tài khoản viewer tùy chọn; phải cung cấp đồng thời cả hai biến |
 | `JWT_SECRET` | (bắt buộc) | Khóa ký JWT HS256, tối thiểu 32 byte; token hết hạn sau 8 giờ |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | (trống = tắt) | Bật gửi cảnh báo mới sang Telegram khi đặt cả hai biến |
+| `TELEGRAM_MIN_SEVERITY` | `WARNING` | `WARNING` gửi mọi cảnh báo mới, `CRITICAL` chỉ gửi mức CRITICAL |
+
+## Cảnh báo Telegram (tùy chọn)
+
+Mặc định tắt. Khi bật, mỗi cảnh báo **mới** (`alert.raised`, mọi loại) được gửi thêm một tin nhắn vào một chat Telegram. Việc gửi chạy nền và có giới hạn hàng đợi, nên Telegram chậm hoặc lỗi không ảnh hưởng việc nhận số đo và sinh cảnh báo. Cảnh báo tự RESOLVED hoặc được ACK không gửi tin nhắn.
+
+1. Trong Telegram, nhắn `@BotFather`, lệnh `/newbot`, làm theo hướng dẫn để lấy **bot token** (dạng `123456:ABC...`).
+2. Mở chat với bot vừa tạo (hoặc thêm bot vào nhóm) và gửi một tin nhắn bất kỳ.
+3. Lấy **chat id**: mở `https://api.telegram.org/bot<TOKEN>/getUpdates` trên trình duyệt, tìm `"chat":{"id":...}` (nhóm thường có id âm).
+4. Điền `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` vào `deploy/.env` (file này không được commit), rồi chạy lại server: `docker compose --profile full up -d`.
+5. Kiểm tra: `heat 1 8 120` ở Simulator, sau khoảng 4 giây chat nhận tin nhắn `HIGH_TEMP`. Log server có dòng "Telegram notification sent for alert ...".
+
+Token không được ghi vào log. Nếu gửi lỗi, log chỉ ghi mã lỗi HTTP hoặc loại lỗi mạng. Không đưa token vào chat hay ảnh chụp màn hình.
 
 ## Chạy demo trên nhiều máy
 
