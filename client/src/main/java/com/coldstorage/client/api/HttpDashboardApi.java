@@ -134,8 +134,27 @@ public final class HttpDashboardApi implements DashboardApi {
     @Override
     public CompletableFuture<Page<Alert>> alerts(String status, String type, String sensorId,
                                                 Instant from, Instant to, int page, int size) {
-        return req("GET", "/alerts?page=" + page + "&size=" + size,
+        return req("GET", alertsPath(status, type, sensorId, from, to, page, size),
             null, new TypeReference<Page<Alert>>() {});
+    }
+
+    /** Dựng đường dẫn GET /alerts với đủ bộ lọc theo docs/API.md; tham số null hoặc rỗng thì bỏ qua. */
+    static String alertsPath(String status, String type, String sensorId,
+                             Instant from, Instant to, int page, int size) {
+        StringBuilder path = new StringBuilder("/alerts?page=").append(page).append("&size=").append(size);
+        appendParam(path, "status", status);
+        appendParam(path, "type", type);
+        appendParam(path, "sensorId", sensorId);
+        appendParam(path, "from", from == null ? null : from.toString());
+        appendParam(path, "to", to == null ? null : to.toString());
+        return path.toString();
+    }
+
+    private static void appendParam(StringBuilder path, String name, String value) {
+        if (value != null && !value.isBlank()) {
+            path.append('&').append(name).append('=')
+                .append(java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8));
+        }
     }
 
     @Override
