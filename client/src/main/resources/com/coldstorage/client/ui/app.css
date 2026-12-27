@@ -55,3 +55,19 @@
 .badge-normal { -fx-background-color: #16a34a; -fx-text-fill: white; -fx-padding: 2 8; -fx-background-radius: 6; -fx-font-size: 11px; -fx-font-weight: bold; }
 .threshold-min { -fx-stroke: #f59e0b; -fx-stroke-width: 1.5px; -fx-stroke-dash-array: 6 4; }
 .threshold-max { -fx-stroke: #dc2626; -fx-stroke-width: 1.5px; -fx-stroke-dash-array: 6 4; }
+
+/* F7 Polish: Trạng thái kết nối realtime trên sidebar & tinh chỉnh TableView/Chart */
+.conn-badge { -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-padding: 6 10; -fx-background-radius: 8; }
+.conn-ok { -fx-background-color: rgba(22, 163, 74, 0.18); -fx-text-fill: #86efac; }
+.conn-warn { -fx-background-color: rgba(245, 158, 11, 0.20); -fx-text-fill: #fde68a; }
+.table-view .column-header-background { -fx-background-color: #f4f4f5; -fx-border-color: transparent transparent #e4e4e7 transparent; }
+.table-view .column-header .label { -fx-font-weight: bold; -fx-text-fill: #27272a; -fx-padding: 8 6; }
+.table-row-cell { -fx-cell-size: 36px; -fx-border-color: transparent transparent #f4f4f5 transparent; }
+.table-row-cell:odd { -fx-background-color: #fafafa; }
+.table-row-cell:hover { -fx-background-color: #f4f4f5; }
+.chart-plot-background { -fx-background-color: #fafafa; }
+.chart-vertical-grid-lines, .chart-horizontal-grid-lines { -fx-stroke: #e4e4e7; }
+.chart-legend { -fx-background-color: transparent; -fx-padding: 6 12; }
+.toggle-button:hover { -fx-background-color: #e4e4e7; }
+.nav-btn:hover { -fx-background-color: #27272a; -fx-text-fill: white; }
+.nav-btn:selected:hover { -fx-background-color: #fafafa; -fx-text-fill: #18181b; }

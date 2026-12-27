@@ -43,6 +43,9 @@ public interface DashboardApi extends AutoCloseable {
 
     void setOnAlertUpdated(Consumer<Alert> handler);
 
+    /** Thông báo trạng thái kết nối realtime (true = đã kết nối, false = mất kết nối). */
+    default void setOnConnectionStatus(Consumer<Boolean> handler) {}
+
     void startRealtime();
 
     void stopRealtime();

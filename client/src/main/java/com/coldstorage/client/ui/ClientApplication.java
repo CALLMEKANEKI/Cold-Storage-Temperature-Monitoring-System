@@ -148,6 +148,9 @@ public final class ClientApplication extends Application {
 
         Label who = new Label(user.username() + "\n" + user.role());
         who.getStyleClass().add("sidebar-user");
+        Label connStatus = new Label(useFake ? "● Realtime giả lập" : "● Đang kết nối realtime...");
+        connStatus.getStyleClass().addAll("conn-badge", useFake ? "conn-ok" : "conn-warn");
+        connStatus.setWrapText(true);
         Button logout = new Button("Đăng xuất");
         logout.setMaxWidth(Double.MAX_VALUE);
         logout.setOnAction(e -> {
@@ -161,7 +164,7 @@ public final class ClientApplication extends Application {
 
         VBox navBox = new VBox(6);
         items.forEach(it -> navBox.getChildren().add(it.button()));
-        VBox sidebar = new VBox(14, brand, brandSub, navBox, who, logout);
+        VBox sidebar = new VBox(14, brand, brandSub, navBox, who, connStatus, logout);
         sidebar.setPadding(new Insets(18));
         sidebar.setPrefWidth(230);
         sidebar.getStyleClass().add("sidebar");
@@ -184,6 +187,22 @@ public final class ClientApplication extends Application {
         api.setOnAlertUpdated(a -> Platform.runLater(() -> {
             dashboard.refresh();
             alerts.refresh();
+        }));
+        api.setOnConnectionStatus(connected -> Platform.runLater(() -> {
+            if (connected) {
+                connStatus.setText("● Realtime đã kết nối");
+                connStatus.getStyleClass().setAll("conn-badge", "conn-ok");
+                dashboard.refresh();
+                alerts.refresh();
+                if (activeScreen[0] == detail.getRoot()) {
+                    detail.load();
+                } else if (activeScreen[0] == history.getRoot()) {
+                    history.load();
+                }
+            } else {
+                connStatus.setText("● Mất kết nối — đang thử lại...");
+                connStatus.getStyleClass().setAll("conn-badge", "conn-warn");
+            }
         }));
         api.startRealtime();
         dashboard.setFakeRealtime(useFake);
