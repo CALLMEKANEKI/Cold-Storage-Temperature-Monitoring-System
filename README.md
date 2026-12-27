@@ -17,7 +17,7 @@ server/      TCP server, alert engine, REST/WebSocket, Flyway migration
 simulator/   Giả lập n cảm biến (TCP client)
 client/      Desktop client JavaFX 21 (JDK 17) — REST + WebSocket theo docs/API.md
 web/         Dashboard tĩnh do server phục vụ (tham khảo)
-deploy/      docker-compose.yml, .env.example
+deploy/      docker-compose.yml (profile full = cả stack), .env.example
 ```
 
 ## Yêu cầu cài đặt
@@ -55,6 +55,16 @@ docker exec -it coldstorage-postgres psql -U coldstorage -d coldstorage
 ```
 
 Nếu cổng 5432 đã bị chiếm, đổi `POSTGRES_PORT` trong `deploy/.env`.
+
+**Chạy cả stack bằng Docker (PostgreSQL + server, không cần cài Java/Maven):**
+
+```bash
+cd deploy
+docker compose --profile full up -d --build
+docker compose logs -f server      # chờ dòng báo server đã lắng nghe TCP 9000 và HTTP 8080
+```
+
+Server nghe TCP `9000` (sensor) và HTTP/WebSocket `8080` (client). Dừng và xóa dữ liệu để tạo lại tài khoản mặc định: `docker compose --profile full down -v`.
 
 **3. Build**
 

@@ -1,0 +1,8 @@
+**/target/
+.git/
+.github/
+.idea/
+.vscode/
+deploy/.env
+web/node_modules/
+**/node_modules/
