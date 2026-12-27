@@ -92,7 +92,8 @@ class DashboardLogicTest {
         assertEquals(2, logic.sensors().size(), "không được tạo sensor trùng");
         Sensor updated = logic.sensors().stream().filter(s -> s.id().equals("S-001")).findFirst().orElseThrow();
         assertEquals(-17.9, updated.latestReading().temperature());
-        assertEquals(T0, updated.lastSeenAt(), "reading.new KHÔNG ghi đè lastSeenAt bằng measuredAt");
+        assertEquals(T0.plusSeconds(31), updated.lastSeenAt(),
+            "reading.new đặt lastSeenAt = thời điểm client nhận gói tin (now)");
         assertNull(logic.sensors().stream().filter(s -> s.id().equals("S-004"))
             .findFirst().orElseThrow().latestReading());
 

@@ -17,6 +17,12 @@ public record Sensor(String id, String name, String location, Status status, boo
                 latestReading, threshold, activeAlertCount);
     }
 
+    /** Cập nhật số đo mới và thời điểm client nhận gói tin (lastSeenAt). */
+    public Sensor withLatestReading(Reading reading, Instant seenAt) {
+        return new Sensor(id, name, location, status, enabled, seenAt,
+            reading, threshold, activeAlertCount);
+    }
+
     public Sensor withThreshold(Threshold newThreshold) {
         return new Sensor(id, name, location, status, enabled, lastSeenAt,
                 latestReading, newThreshold, activeAlertCount);
