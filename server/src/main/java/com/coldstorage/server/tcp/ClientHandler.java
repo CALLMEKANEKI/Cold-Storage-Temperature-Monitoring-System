@@ -309,7 +309,9 @@ public final class ClientHandler implements Runnable {
                         );
 
                         LOGGER.warn(
-                            "Message exceeds maximum line size"
+                            "Message exceeds maximum line size (sensor={}, remote={})",
+                            authenticatedSensorId,
+                            clientSocket.getRemoteSocketAddress()
                         );
 
                         return;
@@ -325,7 +327,25 @@ public final class ClientHandler implements Runnable {
 
         } catch (IOException e) {
 
-            LOGGER.warn("Client connection error", e);
+            // Kết nối bị reset/đóng đột ngột là chuyện thường: không in stack trace ở mức WARN.
+            LOGGER.warn(
+                "Client connection error (sensor={}, remote={}): {}",
+                authenticatedSensorId,
+                clientSocket.getRemoteSocketAddress(),
+                e.toString()
+            );
+
+            LOGGER.debug("Client connection error details", e);
+
+        } catch (RuntimeException e) {
+
+            // Lỗi không lường trước chỉ được kết thúc phiên này, không ảnh hưởng worker khác.
+            LOGGER.error(
+                "Unexpected error in client session (sensor={}, remote={})",
+                authenticatedSensorId,
+                clientSocket.getRemoteSocketAddress(),
+                e
+            );
 
         } finally {
 

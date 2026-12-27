@@ -88,6 +88,7 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 |---|---|---|
 | `TCP_PORT` | `9000` | Cổng TCP cho sensor |
 | `HTTP_PORT` | `8080` | Cổng REST và WebSocket |
+| `TCP_MAX_CONNECTIONS` | `256` | Số kết nối sensor đồng thời tối đa (mỗi sensor giữ một kết nối); vượt mức này kết nối mới bị đóng ngay và ghi log |
 | `POSTGRES_HOST` | `localhost` | Host PostgreSQL |
 | `POSTGRES_PORT` | `5432` | Cổng PostgreSQL |
 | `POSTGRES_DB` | `coldstorage` | Tên database |

@@ -131,13 +131,23 @@ public final class ServerApplication {
                     )
                 );
 
+                int maxConnections = Integer.parseInt(
+                    environment.getOrDefault(
+                        "TCP_MAX_CONNECTIONS",
+                        String.valueOf(
+                            TcpServer.DEFAULT_MAX_CONNECTIONS
+                        )
+                    )
+                );
+
                 TcpServer tcpServer = new TcpServer(
                     tcpPort,
                     sensorRepository,
                     messageHandler,
                     clock,
                     alertEngine,
-                    publisher
+                    publisher,
+                    maxConnections
                 );
 
                 apiServer.start();

@@ -37,6 +37,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Cần đặt POSTGRES_PASSWORD trong deploy/.env}
       TCP_PORT: "9000"
       HTTP_PORT: "8080"
+      TCP_MAX_CONNECTIONS: ${TCP_MAX_CONNECTIONS:-256}
       JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET trong deploy/.env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Cần đặt ADMIN_PASSWORD trong deploy/.env}
