@@ -11,13 +11,15 @@ public enum BadKind {
     /** type lạ, kỳ vọng UNKNOWN_TYPE. */
     TYPE,
     /** temperature = 75, kỳ vọng VALUE_OUT_OF_RANGE. */
-    RANGE;
+    RANGE,
+    /** temperature là chuỗi "abc", kỳ vọng INVALID_MESSAGE và cảnh báo DATA_ANOMALY/INVALID_VALUE. */
+    VALUE;
 
     public static BadKind parse(String text) {
         try {
             return valueOf(text.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid fault kind \"" + text + "\" (choose: json, version, type, range)");
+            throw new IllegalArgumentException("Invalid fault kind \"" + text + "\" (choose: json, version, type, range, value)");
         }
     }
 }

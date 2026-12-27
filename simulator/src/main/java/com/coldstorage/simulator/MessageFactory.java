@@ -44,6 +44,11 @@ public final class MessageFactory {
                 yield write(message);
             }
             case RANGE -> write(sensorDataNode(1, "SENSOR_DATA", id, ts, 75.0, reading));
+            case VALUE -> {
+                ObjectNode message = sensorDataNode(1, "SENSOR_DATA", id, ts, reading.temperature(), reading);
+                ((ObjectNode) message.get("payload")).put("temperature", "abc");
+                yield write(message);
+            }
         };
     }
 
