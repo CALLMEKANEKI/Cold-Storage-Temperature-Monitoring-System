@@ -2,6 +2,9 @@ package com.coldstorage.server.notify;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,6 +97,38 @@ class TelegramConfigTest {
                 Map.of("TELEGRAM_API_BASE", "ftp://example.com")
             )
         );
+    }
+
+    @Test
+    void malformedTokenIsRejectedWithoutLeakingIt() {
+
+        for (String token : List.of(
+            "123:very-secret with-space",
+            "123:very-secret\nsecond-line",
+            "123:very-secret\"",
+            "123:very-secret/path",
+            "123:very-secret?query",
+            "123:very-secret%zz"
+        )) {
+
+            IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
+                () -> new HttpTelegramSender(
+                    TelegramConfig.fromEnvironment(
+                        Map.of(
+                            "TELEGRAM_BOT_TOKEN", token,
+                            "TELEGRAM_CHAT_ID", "42"
+                        )
+                    )
+                )
+            );
+
+            StringWriter stackTrace = new StringWriter();
+            error.printStackTrace(new PrintWriter(stackTrace));
+
+            assertFalse(stackTrace.toString().contains("very-secret"));
+            assertTrue(error.getMessage().contains("TELEGRAM_BOT_TOKEN"));
+        }
     }
 
     @Test

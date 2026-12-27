@@ -2,6 +2,7 @@ package com.coldstorage.server.notify;
 
 import java.net.URI;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Cấu hình cảnh báo Telegram, đọc từ biến môi trường. Tính năng chỉ bật khi có
@@ -29,6 +30,22 @@ public record TelegramConfig(
     }
 
     static final String DEFAULT_API_BASE = "https://api.telegram.org";
+
+    private static final Pattern TOKEN_FORMAT =
+        Pattern.compile("[A-Za-z0-9:_-]*");
+
+    public TelegramConfig {
+
+        // Token được ghép vào URL. Kiểm tra trước ở đây vì lỗi của URI.create
+        // chứa nguyên chuỗi URL, tức là làm lộ token ra log.
+        if (botToken != null
+            && !TOKEN_FORMAT.matcher(botToken).matches()) {
+
+            throw new IllegalArgumentException(
+                "TELEGRAM_BOT_TOKEN contains invalid characters"
+            );
+        }
+    }
 
     public boolean enabled() {
 
