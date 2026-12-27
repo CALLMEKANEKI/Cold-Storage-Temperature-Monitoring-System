@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử tải Server
 
+> **Cập nhật:** giới hạn 64 worker nêu trong mục 1-9 đã được sửa. Kiểm thử lại với 100 sensor: 100/100 AUTH thành công, xem [mục 10](#10-kiểm-thử-lại-sau-khi-sửa-tcp-pool).
+
 ## 1. Mục tiêu
 
 - Kiểm thử khả năng phục vụ 50 và 100 sensor đồng thời.
@@ -249,9 +251,59 @@ Không thay đổi cấu hình HikariCP chỉ dựa trên các số liệu hiệ
 - CPU, RAM và thời gian thực thi INSERT chưa cho thấy dấu hiệu quá tải ở tải thực tế đã phục vụ.
 - Giới hạn TCP thread pool là vấn đề cần ưu tiên trong Task B.
 
-## 10. Bằng chứng và lưu ý
+## 10. Kiểm thử lại sau khi sửa TCP pool
 
-Log và file CSV được lưu ngoài repository tại:
+Các mục 1-9 ghi lại kết quả **trước khi sửa** và được giữ nguyên làm mốc so sánh. Mục này ghi kết quả trên nhánh `feature/server-hardening`.
+
+### 10.1. Thay đổi
+
+- Thay fixed thread pool 64 worker bằng pool co giãn, tối đa `TCP_MAX_CONNECTIONS` worker (mặc định 256).
+- Không còn hàng đợi: khi đủ số kết nối tối đa, kết nối mới bị đóng ngay và server ghi log `Rejecting connection`, thay vì chờ tới khi hết hạn AUTH.
+- Bổ sung `TcpServerCapacityTest` (4 test): 100 sensor AUTH đồng thời, từ chối kết nối vượt giới hạn, dùng lại chỗ trống sau khi phiên kết thúc và kiểm tra cấu hình không hợp lệ.
+
+### 10.2. Cách chạy
+
+- Ngày kiểm thử: 27/12/2026.
+- Server và PostgreSQL 16 chạy trong Docker Compose (profile `full`), TCP port 9000, database mới; simulator chạy trên cùng máy.
+- Máy chạy khác với mục 2: Acer Aspire A715-42G, AMD Ryzen 5 5500U (6 nhân / 12 luồng), RAM 16 GB.
+- Nạp `deploy/seed-load-test.sql`, sau đó chạy khoảng 90 giây:
+
+```powershell
+mvn -q -pl simulator exec:java "-Dexec.args=--host localhost --sensors 100 --interval-ms 2000"
+```
+
+### 10.3. Kết quả
+
+| Chỉ số | Trước khi sửa (100 sensor lần 2) | Sau khi sửa (100 sensor) |
+|---|---:|---:|
+| Thời gian chạy (s) | 300 | khoảng 90 |
+| Sensor AUTH thành công | 64 | 100 |
+| Sensor chưa AUTH thành công | 36 | 0 |
+| AUTH timeout | 421 | 0 |
+| Sent tại snapshot | 9595 | 4300 |
+| ACK tại snapshot | 9595 | 4300 |
+| Reading lưu trong DB | 9595 | 4302 |
+| ERROR response tại snapshot | 0 | 0 |
+| Đáp ứng đủ sensor yêu cầu | FAIL | PASS |
+
+- PostgreSQL có 100 sensor ONLINE ở cả hai lần đếm, sau khoảng 35 giây và 75 giây.
+- Mỗi sensor chỉ dùng một phiên, không có reconnect.
+- Server log không có dòng `Rejecting connection`, WARN hoặc ERROR.
+- Database có nhiều hơn snapshot 2 reading. Snapshot được lấy khoảng 0,3 giây trước khi dừng simulator, nên nhiều khả năng đây là các reading gửi sau snapshot.
+
+### 10.4. Giới hạn của lần kiểm thử lại
+
+- Thời gian chạy ngắn (khoảng 90 giây) và chỉ chạy một lần.
+- Không đo lại CPU, RAM theo chuỗi thời gian và thời gian INSERT, nên không so sánh hiệu năng với mục 5.2 và 5.3.
+- Chưa chạy tải thực tế gần hoặc vượt giới hạn 256 kết nối; hành vi từ chối kết nối mới được kiểm tra bằng test tự động với giới hạn nhỏ.
+
+### 10.5. Kết luận
+
+100 sensor: PASS. Điểm nghẽn 64 worker nêu ở mục 6 đã được xử lý. Các đề xuất ưu tiên 2 và 3 ở mục 8 không được đánh giá trong lần kiểm thử này.
+
+## 11. Bằng chứng và lưu ý
+
+Log và file CSV của các lần chạy ở mục 5 được lưu ngoài repository tại:
 
 ```text
 %TEMP%\coldstorage-loadtest\
