@@ -106,7 +106,7 @@ silent 2 90
 
 ### Cảnh 7. Tải nhiều sensor (tùy chọn, 1 phút)
 
-Nếu cần nhắc đến kết quả test tải, chỉ ra tài liệu [`LOAD_TEST.md`](LOAD_TEST.md) (50 sensor đạt, 100 sensor cho thấy giới hạn của thread pool và hướng xử lý).
+Nếu cần nhắc đến kết quả test tải, chỉ ra tài liệu [`LOAD_TEST.md`](LOAD_TEST.md) (ban đầu chỉ 64/100 sensor kết nối được do thread pool cố định 64 worker; sau khi sửa, 100/100 sensor kết nối được, xem mục 10).
 
 ## 4. Kết thúc (1 phút)
 
