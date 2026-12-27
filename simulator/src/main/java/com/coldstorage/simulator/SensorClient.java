@@ -99,7 +99,7 @@ public final class SensorClient implements Runnable {
         }
     }
 
-    /** Giữ kết nối nhưng không gửi gì trong duration (server sẽ timeout nếu quá 30 giây). */
+    /** Giữ kết nối nhưng không gửi gì trong duration. Nếu server timeout (30 giây) và đóng kết nối thì sensor ở yên ngoài cho tới hết duration rồi mới kết nối lại. */
     public void silent(Duration duration) {
         silentUntil = now().plus(duration);
     }
@@ -172,6 +172,11 @@ public final class SensorClient implements Runnable {
                 runSession();
                 if (!running) {
                     break;
+                }
+                // Server đã đóng kết nối vì im lặng quá 30 giây: ở yên ngoài cho hết thời gian "silent"
+                // thay vì kết nối lại ngay, để SENSOR_OFFLINE còn tồn tại đủ lâu để quan sát.
+                if (now().isBefore(silentUntil)) {
+                    offlineUntil = silentUntil;
                 }
                 if (now().isBefore(offlineUntil)) {
                     continue;
