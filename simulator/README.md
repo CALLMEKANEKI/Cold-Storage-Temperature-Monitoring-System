@@ -34,8 +34,8 @@ Tên sensor là `S-001`, token là `demo-token-s001` (khớp `V2__seed_demo_data
 | `list` | Trạng thái, số message đã gửi/ACK từng sensor | |
 | `heat <id> <deltaC> <giây>` | Cộng thêm nhiệt độ trong một khoảng thời gian | `HIGH_TEMP` sau 2 số đo vượt ngưỡng |
 | `spike <id> <deltaC>` | Một số đo nhảy vọt | `DATA_ANOMALY` (SPIKE) nếu chênh quá 10°C |
-| `offline <id> <giây>` | Ngắt kết nối rồi nằm im, sau đó kết nối lại | `SENSOR_OFFLINE` (sau khi server nhận ra), rồi resolve khi AUTH lại |
-| `silent <id> <giây>` | Giữ kết nối nhưng không gửi gì | Quá 30 giây: server đóng kết nối |
+| `offline <id> <giây>` | Ngắt kết nối rồi nằm im, sau đó kết nối lại | Sensor chuyển OFFLINE ngay (sensor.status); KHÔNG sinh cảnh báo SENSOR_OFFLINE vì kết nối bị đóng chứ chưa hết phiên |
+| `silent <id> <giây>` | Giữ kết nối nhưng không gửi gì | Sau 30 giây im lặng: server đóng kết nối, sensor OFFLINE và sinh SENSOR_OFFLINE (CRITICAL), RESOLVED khi AUTH lại |
 | `bad <id> json` | Gửi dòng không phải JSON | `INVALID_JSON` |
 | `bad <id> version` | Gửi `v = 2` | `UNSUPPORTED_VERSION` (fatal) |
 | `bad <id> type` | Gửi type lạ | `UNKNOWN_TYPE` |
@@ -43,7 +43,7 @@ Tên sensor là `S-001`, token là `demo-token-s001` (khớp `V2__seed_demo_data
 | `bad <id> value` | Gửi `temperature = "abc"` | `INVALID_MESSAGE` + `DATA_ANOMALY` (INVALID_VALUE) |
 | `quit` | Dừng simulator | |
 
-Ví dụ kịch bản demo: `heat 1 8 20` rồi chờ cảnh báo, `offline 2 40` rồi chờ `SENSOR_OFFLINE`.
+Ví dụ kịch bản demo: `heat 1 8 20` rồi chờ cảnh báo, `silent 2 40` rồi chờ `SENSOR_OFFLINE`.
 
 ## Chạy trên hai máy khác nhau
 
