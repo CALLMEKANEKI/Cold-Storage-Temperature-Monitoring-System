@@ -14,6 +14,9 @@ final class UiFormat {
     static final DateTimeFormatter TIME_HM = DateTimeFormatter
         .ofPattern("HH:mm").withZone(ZoneId.systemDefault());
 
+    /** Vượt ngưỡng từ biên này trở lên là CRITICAL, dưới biên là WARNING (khớp quy tắc của server). */
+    static final double CRITICAL_MARGIN = 5.0;
+
     private UiFormat() {}
 
     static String time(Instant instant) {

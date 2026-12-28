@@ -88,6 +88,7 @@ public final class SensorDetailView {
             @Override public Number fromString(String s) { return 0; }
         });
         yAxis.setLabel("Nhiệt độ (°C)");
+        yAxis.setTickLabelGap(8);
         chart.setTitle("Xu hướng nhiệt độ");
 
         HBox rangeBar = new HBox(8,
@@ -156,6 +157,7 @@ public final class SensorDetailView {
     private void buildRecentTable() {
         recent.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         recent.setPrefHeight(175);
+        recent.setMinHeight(190);
         TableColumn<Reading, String> t = col("Thời gian", r -> UiFormat.time(r.measuredAt()), false);
         TableColumn<Reading, String> temp = col("Nhiệt độ (°C)", r -> UiFormat.oneDecimal(r.temperature()), true);
         TableColumn<Reading, String> hum = col("Độ ẩm (%)", r -> UiFormat.oneDecimal(r.humidity()), true);
@@ -335,7 +337,7 @@ public final class SensorDetailView {
             double hi = Math.max(max, s.threshold().maxTemp()) + 1.5;
             yAxis.setLowerBound(Math.floor(lo));
             yAxis.setUpperBound(Math.ceil(hi));
-            yAxis.setTickUnit(Math.max(1, (hi - lo) / 6));
+            yAxis.setTickUnit(Math.max(1, Math.ceil((hi - lo) / 6)));
             int n = hist.points().size();
             tempRange.setText("Thấp: %s | TB: %s | Cao: %s".formatted(
                 UiFormat.temp(min), UiFormat.temp(sum / n), UiFormat.temp(max)));

@@ -170,7 +170,7 @@ public final class HistoryView {
         // Dùng min/max của từng mốc: giá trị trung bình sẽ che mất đợt vượt ngưỡng ngắn.
         double low = p.minTemp();
         double high = p.maxTemp();
-        if (low < t.minTemp() - 1.5 || high > t.maxTemp() + 1.5) {
+        if (low <= t.minTemp() - UiFormat.CRITICAL_MARGIN || high >= t.maxTemp() + UiFormat.CRITICAL_MARGIN) {
             return "CRITICAL";
         }
         if (low < t.minTemp() || high > t.maxTemp()) {
