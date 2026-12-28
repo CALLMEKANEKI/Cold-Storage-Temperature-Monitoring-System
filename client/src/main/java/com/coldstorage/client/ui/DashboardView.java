@@ -35,6 +35,7 @@ import javafx.util.Duration;
 
 /** Màn 02 - Tổng quan: 4 thẻ KPI, cảnh báo gần đây và lưới thẻ cảm biến co giãn hết chiều ngang. */
 public final class DashboardView {
+    private static final double CRITICAL_MARGIN = 5.0;
     private final DashboardApi api;
     private final DashboardLogic logic = DashboardLogic.create();
     private final AtomicLong requestSeq = new AtomicLong();
@@ -416,7 +417,7 @@ public final class DashboardView {
             if (offline) {
                 severity = "offline";
             } else if (hasReading && t != null) {
-                if (temp < t.minTemp() - 1.5 || temp > t.maxTemp() + 1.5) {
+                if (temp <= t.minTemp() - CRITICAL_MARGIN || temp >= t.maxTemp() + CRITICAL_MARGIN) {
                     severity = "critical";
                 } else if (temp < t.minTemp() || temp > t.maxTemp()) {
                     severity = "warning";
