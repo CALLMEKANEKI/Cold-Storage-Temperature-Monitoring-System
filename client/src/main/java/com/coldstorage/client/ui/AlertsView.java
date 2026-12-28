@@ -19,6 +19,7 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, bộ lọc 2 hàng rõ ràng, bảng + panel chi tiết. */
@@ -152,7 +153,8 @@ public final class AlertsView {
 
     private TableColumn<Alert, String> severityColumn() {
         TableColumn<Alert, String> c = new TableColumn<>("Mức độ");
-        c.setPrefWidth(105);
+        c.setPrefWidth(120);
+        c.setMinWidth(120);
         c.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().severity().name()));
         c.setCellFactory(col -> new TableCell<>() {
             @Override
@@ -164,6 +166,7 @@ public final class AlertsView {
                     return;
                 }
                 Label badge = new Label(item);
+                badge.setMinWidth(Region.USE_PREF_SIZE);
                 badge.getStyleClass().addAll("badge",
                     "CRITICAL".equals(item) ? "badge-critical" : "badge-warning");
                 setGraphic(badge);
@@ -176,6 +179,7 @@ public final class AlertsView {
     private TableColumn<Alert, String> ackStatusColumn() {
         TableColumn<Alert, String> c = new TableColumn<>("Trạng thái");
         c.setPrefWidth(120);
+        c.setMinWidth(120);
         c.setCellValueFactory(d -> new SimpleStringProperty(
             d.getValue().status() == Alert.Status.ACTIVE ? "Chưa ACK" : d.getValue().status().name()));
         c.setCellFactory(col -> new TableCell<>() {
@@ -188,6 +192,7 @@ public final class AlertsView {
                     return;
                 }
                 Label badge = new Label(item);
+                badge.setMinWidth(Region.USE_PREF_SIZE);
                 badge.getStyleClass().addAll("badge",
                     "Chưa ACK".equals(item) ? "badge-warning" : "badge-ack");
                 setGraphic(badge);
