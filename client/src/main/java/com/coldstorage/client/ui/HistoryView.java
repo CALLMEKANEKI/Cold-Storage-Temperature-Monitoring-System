@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -47,6 +48,7 @@ public final class HistoryView {
     private final Label status = new Label();
     private final VBox root;
     private final Map<String, Threshold> thresholdsBySensor = new HashMap<>();
+    private final AtomicLong requestSeq = new AtomicLong();
     private Instant quickFrom;
     private Instant quickTo;
 
@@ -56,13 +58,13 @@ public final class HistoryView {
         Label title = new Label("Lịch sử số đo");
         title.getStyleClass().add("h1");
 
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.getColumns().add(col("Thời gian", p -> UiFormat.time(p.ts())));
-        table.getColumns().add(col("Nhiệt độ TB (°C)", p -> UiFormat.oneDecimal(p.temperature())));
-        table.getColumns().add(col("Min (°C)", p -> UiFormat.oneDecimal(p.minTemp())));
-        table.getColumns().add(col("Max (°C)", p -> UiFormat.oneDecimal(p.maxTemp())));
-        table.getColumns().add(col("Độ ẩm (%)", p -> UiFormat.oneDecimal(p.humidity())));
-        table.getColumns().add(col("Số mẫu", p -> String.valueOf(p.count())));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        table.getColumns().add(col("Thời gian", p -> UiFormat.time(p.ts()), false));
+        table.getColumns().add(col("Nhiệt độ TB (°C)", p -> UiFormat.oneDecimal(p.temperature()), true));
+        table.getColumns().add(col("Min (°C)", p -> UiFormat.oneDecimal(p.minTemp()), true));
+        table.getColumns().add(col("Max (°C)", p -> UiFormat.oneDecimal(p.maxTemp()), true));
+        table.getColumns().add(col("Độ ẩm (%)", p -> UiFormat.oneDecimal(p.humidity()), true));
+        table.getColumns().add(col("Số mẫu", p -> String.valueOf(p.count()), true));
         table.getColumns().add(statusColumn());
         table.setPlaceholder(new Label("Chưa có dữ liệu. Hãy chọn bộ lọc rồi nhấn Áp dụng."));
         table.setPrefHeight(420);
@@ -87,6 +89,9 @@ public final class HistoryView {
         });
         Button exportCsv = new Button("Xuất CSV");
         exportCsv.setOnAction(e -> exportCsv());
+        UiMotion.installPressFeedback(load);
+        UiMotion.installPressFeedback(clear);
+        UiMotion.installPressFeedback(exportCsv);
 
         HBox quickBar = new HBox(8,
             new Label("Mốc nhanh:"),
@@ -128,6 +133,7 @@ public final class HistoryView {
             intervalBox.setValue(suggestedInterval);
             fetchReadings();
         });
+        UiMotion.installPressFeedback(b);
         return b;
     }
 
@@ -174,9 +180,12 @@ public final class HistoryView {
     }
 
     private TableColumn<ReadingPoint, String> col(
-        String title, java.util.function.Function<ReadingPoint, String> fn) {
+        String title, java.util.function.Function<ReadingPoint, String> fn, boolean numeric) {
         TableColumn<ReadingPoint, String> c = new TableColumn<>(title);
         c.setCellValueFactory(d -> new SimpleStringProperty(fn.apply(d.getValue())));
+        if (numeric) {
+            c.getStyleClass().add("num-col");
+        }
         return c;
     }
 
@@ -185,8 +194,12 @@ public final class HistoryView {
     }
 
     public void load() {
+        long seq = requestSeq.incrementAndGet();
         // Luôn nạp lại danh sách sensor để badge trạng thái dùng ngưỡng mới nhất (ngưỡng có thể vừa được sửa).
         api.sensors().whenComplete((sensors, ex) -> Platform.runLater(() -> {
+            if (seq != requestSeq.get()) {
+                return;
+            }
             if (ex != null) {
                 status.setText("Lỗi tải sensor: " + messageOf(ex));
                 return;
@@ -210,6 +223,7 @@ public final class HistoryView {
         if (id == null) {
             return;
         }
+        long seq = requestSeq.incrementAndGet();
         Instant from = quickFrom != null ? quickFrom
             : (fromPicker.getValue() == null ? LocalDate.now().minusDays(1) : fromPicker.getValue())
                 .atStartOfDay(ZoneId.systemDefault()).toInstant();
@@ -221,6 +235,9 @@ public final class HistoryView {
         }
         String interval = intervalBox.getValue();
         api.readings(id, from, to, interval).whenComplete((h, ex) -> Platform.runLater(() -> {
+            if (seq != requestSeq.get()) {
+                return;
+            }
             if (ex != null) {
                 status.setText("Lỗi: " + messageOf(ex));
                 return;

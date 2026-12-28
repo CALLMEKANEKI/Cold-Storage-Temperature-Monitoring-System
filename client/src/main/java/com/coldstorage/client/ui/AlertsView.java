@@ -4,17 +4,19 @@ import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Alert;
 import com.coldstorage.client.model.Sensor;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.GridPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -36,6 +38,7 @@ public final class AlertsView {
     private final Label statWarning = new Label("-");
     private final Label statOffline = new Label("-");
     private final VBox root;
+    private final AtomicLong requestSeq = new AtomicLong();
     private List<Alert> allOpen = List.of();
     private Alert selected;
 
@@ -64,6 +67,7 @@ public final class AlertsView {
         Button apply = new Button("Áp dụng bộ lọc");
         apply.getStyleClass().add("primary");
         apply.setOnAction(e -> refresh());
+        UiMotion.installPressFeedback(apply);
         Button reset = new Button("Đặt lại bộ lọc");
         reset.setOnAction(e -> {
             statusBox.setValue("Tất cả");
@@ -72,51 +76,49 @@ public final class AlertsView {
             sensorBox.setValue("Tất cả cảm biến");
             refresh();
         });
+        UiMotion.installPressFeedback(reset);
 
-        GridPane filters = new GridPane();
-        filters.setHgap(10);
-        filters.setVgap(10);
-        filters.add(field("Trạng thái ACK", statusBox), 0, 0);
-        filters.add(field("Mức độ (Severity)", severityBox), 1, 0);
-        filters.add(field("Loại cảnh báo", typeBox), 2, 0);
-        filters.add(field("Cảm biến", sensorBox), 3, 0);
-        filters.add(new HBox(10, apply, reset), 4, 0);
-        filters.getRowConstraints().add(new javafx.scene.layout.RowConstraints());
+        FlowPane filters = new FlowPane(10, 10);
+        filters.setAlignment(Pos.BOTTOM_LEFT);
+        HBox filterButtons = new HBox(10, apply, reset);
+        filterButtons.setAlignment(Pos.BOTTOM_LEFT);
+        filters.getChildren().addAll(
+            field("Trạng thái ACK", statusBox),
+            field("Mức độ (Severity)", severityBox),
+            field("Loại cảnh báo", typeBox),
+            field("Cảm biến", sensorBox),
+            filterButtons);
 
         ackBtn.getStyleClass().add("primary");
         ackBtn.setMaxWidth(Double.MAX_VALUE);
         ackBtn.setOnAction(e -> acknowledge());
+        UiMotion.installPressFeedback(ackBtn);
 
         detailTitle.getStyleClass().add("h2");
         detailBody.setWrapText(true);
         detailBody.getStyleClass().add("detail-text");
-        VBox detailCard = new VBox(10, new Label("CHI TIẾT CẢNH BÁO"), detailTitle, detailBody, ackBtn);
+        javafx.scene.layout.Region detailSpacer = new javafx.scene.layout.Region();
+        VBox.setVgrow(detailSpacer, Priority.ALWAYS);
+        VBox detailCard = new VBox(12, new Label("CHI TIẾT CẢNH BÁO"), detailTitle, detailBody, detailSpacer, ackBtn);
         detailCard.getStyleClass().add("card");
-        detailCard.setPadding(new Insets(16));
-        detailCard.setPrefWidth(340);
-        detailCard.setMinWidth(300);
+        detailCard.setPadding(new Insets(18));
+        detailCard.setPrefWidth(360);
+        detailCard.setMinWidth(320);
+        detailCard.setMaxHeight(Double.MAX_VALUE);
 
-        VBox tableCard = new VBox(10, filters, status, table);
+        VBox tableCard = new VBox(12, filters, status, table);
         tableCard.getStyleClass().add("card");
-        tableCard.setPadding(new Insets(16));
+        tableCard.setPadding(new Insets(18));
+        tableCard.setMaxHeight(Double.MAX_VALUE);
         VBox.setVgrow(table, Priority.ALWAYS);
-        table.setPrefHeight(360);
 
-        HBox bottom = new HBox(12, tableCard, detailCard);
+        HBox bottom = new HBox(14, tableCard, detailCard);
         HBox.setHgrow(tableCard, Priority.ALWAYS);
         VBox.setVgrow(bottom, Priority.ALWAYS);
 
-        VBox content = new VBox(14, title, subtitle, stats, bottom);
-        content.setPadding(new Insets(20));
-        content.getStyleClass().add("screen");
-
-        ScrollPane scroll = new ScrollPane(content);
-        scroll.setFitToWidth(true);
-        scroll.getStyleClass().add("screen");
-
-        root = new VBox(scroll);
+        root = new VBox(14, title, subtitle, stats, bottom);
+        root.setPadding(new Insets(22));
         root.getStyleClass().add("screen");
-        VBox.setVgrow(scroll, Priority.ALWAYS);
     }
 
     private VBox field(String caption, ComboBox<String> box) {
@@ -136,21 +138,72 @@ public final class AlertsView {
 
     @SuppressWarnings("unchecked")
     private void buildTable() {
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         table.getColumns().setAll(
-            col("Mã", a -> "#" + a.id(), 65),
-            col("Thời gian", a -> UiFormat.time(a.raisedAt()), 145),
-            col("Cảm biến", Alert::sensorId, 95),
-            col("Mức độ / Loại", a -> a.severity() + " / " + a.type(), 180),
-            col("Mô tả sự cố", Alert::message, 300),
-            col("Trạng thái", a -> a.status() == Alert.Status.ACTIVE ? "Chưa ACK" : a.status().name(), 120));
+            col("Mã", a -> "#" + a.id(), 75, true),
+            col("Thời gian", a -> UiFormat.time(a.raisedAt()), 175, false),
+            col("Cảm biến", Alert::sensorId, 100, false),
+            severityColumn(),
+            col("Loại cảnh báo", a -> a.type().name(), 150, false),
+            col("Mô tả sự cố", Alert::message, 280, false),
+            ackStatusColumn());
         table.setPlaceholder(new Label("Không có cảnh báo phù hợp bộ lọc."));
     }
 
-    private TableColumn<Alert, String> col(String title, java.util.function.Function<Alert, String> fn, double w) {
+    private TableColumn<Alert, String> severityColumn() {
+        TableColumn<Alert, String> c = new TableColumn<>("Mức độ");
+        c.setPrefWidth(105);
+        c.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().severity().name()));
+        c.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                Label badge = new Label(item);
+                badge.getStyleClass().addAll("badge",
+                    "CRITICAL".equals(item) ? "badge-critical" : "badge-warning");
+                setGraphic(badge);
+                setText(null);
+            }
+        });
+        return c;
+    }
+
+    private TableColumn<Alert, String> ackStatusColumn() {
+        TableColumn<Alert, String> c = new TableColumn<>("Trạng thái");
+        c.setPrefWidth(120);
+        c.setCellValueFactory(d -> new SimpleStringProperty(
+            d.getValue().status() == Alert.Status.ACTIVE ? "Chưa ACK" : d.getValue().status().name()));
+        c.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                Label badge = new Label(item);
+                badge.getStyleClass().addAll("badge",
+                    "Chưa ACK".equals(item) ? "badge-warning" : "badge-ack");
+                setGraphic(badge);
+                setText(null);
+            }
+        });
+        return c;
+    }
+
+    private TableColumn<Alert, String> col(String title, java.util.function.Function<Alert, String> fn, double w, boolean numeric) {
         TableColumn<Alert, String> c = new TableColumn<>(title);
         c.setCellValueFactory(d -> new SimpleStringProperty(fn.apply(d.getValue())));
         c.setPrefWidth(w);
+        if (numeric) {
+            c.getStyleClass().add("num-col");
+        }
         return c;
     }
 
@@ -159,10 +212,14 @@ public final class AlertsView {
     }
 
     public void refresh() {
+        long seq = requestSeq.incrementAndGet();
         api.sensors().thenCombine(
             api.alerts("ACTIVE,ACKNOWLEDGED", null, null, null, null, 1, 100),
             (sensors, page) -> new RefreshData(sensors, page.items()))
             .whenComplete((data, ex) -> Platform.runLater(() -> {
+                if (seq != requestSeq.get()) {
+                    return;
+                }
                 if (ex != null) {
                     status.setText("Lỗi: " + messageOf(ex));
                     return;

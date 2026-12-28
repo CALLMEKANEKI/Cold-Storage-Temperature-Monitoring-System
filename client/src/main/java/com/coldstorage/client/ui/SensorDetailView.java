@@ -2,6 +2,7 @@ package com.coldstorage.client.ui;
 
 import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Reading;
+import com.coldstorage.client.model.ReadingHistory;
 import com.coldstorage.client.model.ReadingPoint;
 import com.coldstorage.client.model.Sensor;
 import java.time.Instant;
@@ -9,16 +10,17 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
@@ -28,9 +30,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
-/** Màn 03 - Chi tiết cảm biến (Stitch 03): thẻ thông tin, biểu đồ nhiệt độ theo mốc giờ thật, bảng 5 số đo gần nhất. */
+/** Màn 03 - Chi tiết cảm biến: thẻ thông tin, biểu đồ đường xanh + vùng an toàn, bảng 5 số đo gần nhất. */
 public final class SensorDetailView {
     private final DashboardApi api;
+    private final AtomicLong requestSeq = new AtomicLong();
     private final ComboBox<Sensor> sensorBox = new ComboBox<>();
     private final Label infoLine = new Label();
     private final Label tempNow = new Label("--");
@@ -41,12 +44,13 @@ public final class SensorDetailView {
     private final Label alertsNow = new Label("--");
     private final NumberAxis xAxis = new NumberAxis();
     private final NumberAxis yAxis = new NumberAxis();
-    private final LineChart<Number, Number> chart = new LineChart<>(xAxis, yAxis);
+    private final SafeZoneLineChart chart = new SafeZoneLineChart(xAxis, yAxis);
     private final TableView<Reading> recent = new TableView<>();
     private final ToggleGroup rangeGroup = new ToggleGroup();
     private final VBox root;
     private String currentRange = "1h qua";
     private String currentInterval = "raw";
+    private String pendingSensorId;
     private boolean updatingSensorBox = false;
 
     public SensorDetailView(DashboardApi api) {
@@ -71,8 +75,8 @@ public final class SensorDetailView {
         HBox cards = new HBox(12,
             infoCard("Nhiệt độ hiện tại", tempNow, tempRange),
             infoCard("Độ ẩm hiện tại", humNow, humRange),
-            infoCard("Cập nhật gần nhất", updatedAt, new Label("Tần suất: mỗi 10 giây (giả lập)")),
-            infoCard("Cảnh báo đang mở", alertsNow, new Label("Nhấn đúp sensor ở Tổng quan để đổi nhanh")));
+            infoCard("Cập nhật gần nhất", updatedAt, new Label("Tần suất: dữ liệu realtime")),
+            infoCard("Cảnh báo đang mở", alertsNow, new Label("Nhấn thẻ sensor ở Tổng quan để đổi nhanh")));
         cards.getChildren().forEach(n -> HBox.setHgrow(n, Priority.ALWAYS));
 
         xAxis.setLabel("Thời gian");
@@ -85,9 +89,6 @@ public final class SensorDetailView {
         });
         yAxis.setLabel("Nhiệt độ (°C)");
         chart.setTitle("Xu hướng nhiệt độ");
-        chart.setLegendVisible(true);
-        chart.setCreateSymbols(false);
-        chart.setAnimated(false);
 
         HBox rangeBar = new HBox(8,
             rangeButton("15m qua", 900, "raw"),
@@ -95,7 +96,7 @@ public final class SensorDetailView {
             rangeButton("6h qua", 21600, "1m"),
             rangeButton("24h qua", 86400, "5m"),
             rangeButton("7 ngày qua", 7 * 86400, "1h"));
-        Label rangeHint = new Label("Khoảng dài dùng interval 1m/5m/1h để tối đa 2000 điểm (docs/API.md).");
+        Label rangeHint = new Label("Vùng tô xanh là khoảng an toàn; đường đứt vàng/đỏ là ngưỡng dưới/trên.");
         rangeHint.getStyleClass().add("muted");
 
         buildRecentTable();
@@ -125,11 +126,16 @@ public final class SensorDetailView {
             b.setSelected(true);
         }
         b.setOnAction(e -> {
+            if (!b.isSelected()) {
+                b.setSelected(true);
+                return;
+            }
             currentRange = label;
             loadRange(seconds, interval);
         });
         b.setUserData(new long[]{seconds});
         b.setId(interval);
+        UiMotion.installPressFeedback(b);
         return b;
     }
 
@@ -148,18 +154,37 @@ public final class SensorDetailView {
 
     @SuppressWarnings("unchecked")
     private void buildRecentTable() {
-        recent.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        recent.setPrefHeight(170);
-        TableColumn<Reading, String> t = col("Thời gian", r -> UiFormat.time(r.measuredAt()));
-        TableColumn<Reading, String> temp = col("Nhiệt độ (°C)", r -> UiFormat.oneDecimal(r.temperature()));
-        TableColumn<Reading, String> hum = col("Độ ẩm (%)", r -> UiFormat.oneDecimal(r.humidity()));
-        TableColumn<Reading, String> st = col("Trạng thái", r -> r.doorOpen() ? "Cửa mở" : "Đóng cửa");
+        recent.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        recent.setPrefHeight(175);
+        TableColumn<Reading, String> t = col("Thời gian", r -> UiFormat.time(r.measuredAt()), false);
+        TableColumn<Reading, String> temp = col("Nhiệt độ (°C)", r -> UiFormat.oneDecimal(r.temperature()), true);
+        TableColumn<Reading, String> hum = col("Độ ẩm (%)", r -> UiFormat.oneDecimal(r.humidity()), true);
+        TableColumn<Reading, String> st = new TableColumn<>("Trạng thái cửa");
+        st.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().doorOpen() ? "Cửa mở" : "Đóng cửa"));
+        st.setCellFactory(c -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                Label badge = new Label(item);
+                badge.getStyleClass().addAll("badge", "Cửa mở".equals(item) ? "badge-door" : "badge-normal");
+                setGraphic(badge);
+                setText(null);
+            }
+        });
         recent.getColumns().setAll(t, temp, hum, st);
     }
 
-    private TableColumn<Reading, String> col(String title, java.util.function.Function<Reading, String> fn) {
+    private TableColumn<Reading, String> col(String title, java.util.function.Function<Reading, String> fn, boolean numeric) {
         TableColumn<Reading, String> c = new TableColumn<>(title);
         c.setCellValueFactory(d -> new SimpleStringProperty(fn.apply(d.getValue())));
+        if (numeric) {
+            c.getStyleClass().add("num-col");
+        }
         return c;
     }
 
@@ -171,24 +196,39 @@ public final class SensorDetailView {
         if (sensorId == null) {
             return;
         }
-        load(() -> {
-            sensorBox.getItems().stream().filter(s -> s.id().equals(sensorId)).findFirst()
-                .ifPresent(sensorBox::setValue);
-            load();
-        });
+        this.pendingSensorId = sensorId;
     }
 
     public void load() {
         load(() -> {
-            if (sensorBox.getValue() == null && !sensorBox.getItems().isEmpty()) {
-                sensorBox.setValue(sensorBox.getItems().get(0));
+            if (pendingSensorId != null) {
+                String targetId = pendingSensorId;
+                pendingSensorId = null;
+                updatingSensorBox = true;
+                try {
+                    sensorBox.getItems().stream().filter(s -> s.id().equals(targetId)).findFirst()
+                        .ifPresent(sensorBox::setValue);
+                } finally {
+                    updatingSensorBox = false;
+                }
+            } else if (sensorBox.getValue() == null && !sensorBox.getItems().isEmpty()) {
+                updatingSensorBox = true;
+                try {
+                    sensorBox.setValue(sensorBox.getItems().get(0));
+                } finally {
+                    updatingSensorBox = false;
+                }
             }
             loadRangeFromSelection();
         });
     }
 
     private void load(Runnable afterSensors) {
+        long seq = requestSeq.incrementAndGet();
         api.sensors().whenComplete((sensors, ex) -> Platform.runLater(() -> {
+            if (seq != requestSeq.get()) {
+                return;
+            }
             if (ex != null) {
                 infoLine.setText("Lỗi tải danh sách cảm biến: " + messageOf(ex));
                 return;
@@ -227,11 +267,15 @@ public final class SensorDetailView {
         }
         String id = selected.id();
         currentInterval = interval;
+        long seq = requestSeq.incrementAndGet();
         Instant to = Instant.now();
         Instant from = to.minusSeconds(seconds);
         api.sensor(id).thenCombine(api.readings(id, from, to, interval),
             (sensor, hist) -> new DetailData(sensor, hist))
             .whenComplete((data, ex) -> Platform.runLater(() -> {
+                if (seq != requestSeq.get()) {
+                    return;
+                }
                 if (ex != null) {
                     infoLine.setText("Lỗi: " + messageOf(ex));
                     return;
@@ -240,8 +284,7 @@ public final class SensorDetailView {
             }));
     }
 
-    private void render(Sensor s, com.coldstorage.client.model.ReadingHistory hist,
-                        Instant from, Instant to) {
+    private void render(Sensor s, ReadingHistory hist, Instant from, Instant to) {
         infoLine.setText("%s — %s | Khu vực: %s | Trạng thái: %s | Ngưỡng cho phép: %s đến %s"
             .formatted(s.id(), s.name(), s.location(), s.status(),
                 UiFormat.temp(s.threshold().minTemp()), UiFormat.temp(s.threshold().maxTemp())));
@@ -277,17 +320,19 @@ public final class SensorDetailView {
             hMax = Math.max(hMax, p.humidity());
             hSum += p.humidity();
         }
+        chart.setSafeRange(s.threshold().minTemp(), s.threshold().maxTemp());
         chart.getData().setAll(tempSeries, minSeries, maxSeries);
         styleThresholdSeries(minSeries, "threshold-min");
         styleThresholdSeries(maxSeries, "threshold-max");
+
         xAxis.setAutoRanging(false);
         xAxis.setLowerBound(from.getEpochSecond());
         xAxis.setUpperBound(to.getEpochSecond());
         xAxis.setTickUnit(Math.max(60, (to.getEpochSecond() - from.getEpochSecond()) / 6.0));
         if (!hist.points().isEmpty()) {
             yAxis.setAutoRanging(false);
-            double lo = Math.min(min, s.threshold().minTemp()) - 1;
-            double hi = Math.max(max, s.threshold().maxTemp()) + 1;
+            double lo = Math.min(min, s.threshold().minTemp()) - 1.5;
+            double hi = Math.max(max, s.threshold().maxTemp()) + 1.5;
             yAxis.setLowerBound(Math.floor(lo));
             yAxis.setUpperBound(Math.ceil(hi));
             yAxis.setTickUnit(Math.max(1, (hi - lo) / 6));
@@ -304,6 +349,15 @@ public final class SensorDetailView {
                 last.add(new Reading(p.temperature(), p.humidity(), false, p.ts()));
             }
             recent.setItems(FXCollections.observableArrayList(last));
+        } else {
+            yAxis.setAutoRanging(false);
+            yAxis.setLowerBound(Math.floor(s.threshold().minTemp() - 2));
+            yAxis.setUpperBound(Math.ceil(s.threshold().maxTemp() + 2));
+            yAxis.setTickUnit(1);
+            tempRange.setText("Chưa có dữ liệu");
+            humRange.setText("Chưa có dữ liệu");
+            chart.setTitle("Xu hướng nhiệt độ (" + currentRange + ", 0 điểm)");
+            recent.getItems().clear();
         }
     }
 
@@ -331,10 +385,8 @@ public final class SensorDetailView {
                 double span = xAxis.getUpperBound() - xAxis.getLowerBound();
                 xAxis.setLowerBound(epoch - span);
                 xAxis.setUpperBound(epoch);
-                // Bỏ điểm đã trượt khỏi cửa sổ để series không phình mãi khi chạy lâu.
                 double lower = epoch - span;
                 tempSeries.getData().removeIf(d -> d.getXValue().doubleValue() < lower);
-                // Kéo dài 2 đường ngưỡng theo trục X mới
                 for (int i = 1; i < chart.getData().size(); i++) {
                     var s = chart.getData().get(i);
                     if (s.getData().size() >= 2) {
@@ -358,5 +410,5 @@ public final class SensorDetailView {
         return cause.getMessage() == null ? cause.toString() : cause.getMessage();
     }
 
-    private record DetailData(Sensor sensor, com.coldstorage.client.model.ReadingHistory history) {}
+    private record DetailData(Sensor sensor, ReadingHistory history) {}
 }
