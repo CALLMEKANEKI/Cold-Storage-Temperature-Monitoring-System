@@ -40,8 +40,7 @@ final class DashboardLogic {
             .toList();
         updateStatus(s.updatedAt());
     }
-
-    /** Cập nhật một sensor theo reading.new (không tạo sensor trùng); KHÔNG ghi đè lastSeenAt. */
+    /** Cập nhật số đo và lastSeenAt theo thời điểm nhận reading.new (không tạo sensor trùng). */
     boolean applyReading(RealtimeEvents.ReadingNew ev, Instant now) {
         if (ev == null || ev.sensorId() == null) {
             return false;
@@ -51,7 +50,7 @@ final class DashboardLogic {
             return false;
         }
         Reading reading = ev.toReading();
-        replace(existing.withLatestReading(reading));
+        replace(existing.withLatestReading(reading, now));
         updateStatus(now);
         return true;
     }
