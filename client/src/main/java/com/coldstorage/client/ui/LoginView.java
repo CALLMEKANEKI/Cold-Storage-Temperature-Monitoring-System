@@ -50,6 +50,7 @@ public final class LoginView {
         loginButton.getStyleClass().add("primary");
         loginButton.setMaxWidth(Double.MAX_VALUE);
         loginButton.setOnAction(e -> submit(handler));
+        UiMotion.installPressFeedback(loginButton);
         passField.setOnAction(e -> submit(handler));
         userField.setOnAction(e -> submit(handler));
         serverField.setOnAction(e -> submit(handler));

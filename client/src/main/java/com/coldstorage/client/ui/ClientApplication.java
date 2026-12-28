@@ -17,9 +17,11 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 
 public final class ClientApplication extends Application {
@@ -90,38 +92,63 @@ public final class ClientApplication extends Application {
         AlertsView alerts = new AlertsView(api);
         ThresholdView threshold = new ThresholdView(api, user);
 
-        StackPane content = new StackPane(dashboard.getRoot());
+        StackPane content = new StackPane(
+            dashboard.getRoot(), detail.getRoot(), history.getRoot(), alerts.getRoot(), threshold.getRoot());
         content.getStyleClass().add("screen");
+        for (Node screen : content.getChildren()) {
+            boolean isDash = screen == dashboard.getRoot();
+            screen.setVisible(isDash);
+            screen.setManaged(isDash);
+        }
         // B2: tham chiếu màn hình hiện tại để bỏ qua kết quả API trễ nếu đã logout / chuyển màn.
         final Node[] activeScreen = {dashboard.getRoot()};
 
+        javafx.scene.layout.Region navIndicator = new javafx.scene.layout.Region();
+        navIndicator.getStyleClass().add("nav-indicator");
+        navIndicator.setManaged(false);
+        navIndicator.setMouseTransparent(true);
+        navIndicator.setVisible(false);
+
         ToggleGroup nav = new ToggleGroup();
+        java.util.List<NavItem> items = new java.util.ArrayList<>();
         java.util.function.Consumer<Node> show = node -> {
-            if (activeScreen[0] == node && content.getChildren().contains(node)) {
+            if (activeScreen[0] == node) {
                 return;
             }
+            Node prev = activeScreen[0];
+            if (prev != null) {
+                prev.setVisible(false);
+                prev.setManaged(false);
+            }
             activeScreen[0] = node;
-            node.setOpacity(0);
-            content.getChildren().setAll(node);
-            javafx.animation.FadeTransition fade = new javafx.animation.FadeTransition(
-                javafx.util.Duration.millis(180), node);
-            fade.setFromValue(0);
-            fade.setToValue(1);
-            fade.play();
+            node.setVisible(true);
+            node.setManaged(true);
+            node.toFront();
+            UiMotion.enterScreen(node);
+
+            if (nav.getSelectedToggle() instanceof ToggleButton selectedBtn) {
+                UiMotion.slideIndicator(navIndicator, selectedBtn, true);
+            }
             if (node == dashboard.getRoot()) dashboard.refresh();
             else if (node == detail.getRoot()) detail.load();
             else if (node == history.getRoot()) history.load();
             else if (node == alerts.getRoot()) alerts.refresh();
             else if (node == threshold.getRoot()) threshold.load();
         };
-        java.util.List<NavItem> items = new java.util.ArrayList<>();
         java.util.function.BiFunction<String, Node, NavItem> navItem = (label, node) -> {
             ToggleButton b = new ToggleButton(label);
             b.setToggleGroup(nav);
             b.setMaxWidth(Double.MAX_VALUE);
             b.setAlignment(Pos.CENTER_LEFT);
             b.getStyleClass().add("nav-btn");
-            b.setOnAction(e -> show.accept(node));
+            b.setGraphic(navIcon(label));
+            b.setOnAction(e -> {
+                if (!b.isSelected()) {
+                    b.setSelected(true);
+                    return;
+                }
+                show.accept(node);
+            });
             NavItem it = new NavItem(label, b);
             items.add(it);
             return it;
@@ -142,16 +169,27 @@ public final class ClientApplication extends Application {
 
         Label brand = new Label("Giám sát Kho lạnh");
         brand.getStyleClass().add("sidebar-brand");
-        Label brandSub = new Label("TCP → PostgreSQL → REST/WebSocket");
-        brandSub.getStyleClass().add("sidebar-sub");
-        brandSub.setWrapText(true);
 
-        Label who = new Label(user.username() + "\n" + user.role());
-        who.getStyleClass().add("sidebar-user");
+        String initial = user.username() == null || user.username().isBlank()
+            ? "?" : user.username().substring(0, 1).toUpperCase();
+        Label avatar = new Label(initial);
+        avatar.getStyleClass().add("avatar-circle");
+        Label accName = new Label(user.username());
+        accName.getStyleClass().add("account-name");
+        Label accRole = new Label(user.role() == User.Role.ADMIN ? "Quản trị viên" : "Người xem");
+        accRole.getStyleClass().add("account-role");
+        VBox accText = new VBox(2, accName, accRole);
+        accText.setAlignment(Pos.CENTER_LEFT);
+        HBox accHeader = new HBox(10, avatar, accText);
+        accHeader.setAlignment(Pos.CENTER_LEFT);
+
         Label connStatus = new Label(useFake ? "● Realtime giả lập" : "● Đang kết nối realtime...");
         connStatus.getStyleClass().addAll("conn-badge", useFake ? "conn-ok" : "conn-warn");
         connStatus.setWrapText(true);
+        connStatus.setMaxWidth(Double.MAX_VALUE);
+
         Button logout = new Button("Đăng xuất");
+        logout.getStyleClass().add("sidebar-logout");
         logout.setMaxWidth(Double.MAX_VALUE);
         logout.setOnAction(e -> {
             activeScreen[0] = null;
@@ -161,25 +199,42 @@ public final class ClientApplication extends Application {
             api = null;
             showLogin(stage);
         });
+        UiMotion.installPressFeedback(logout);
 
-        VBox navBox = new VBox(6);
-        items.forEach(it -> navBox.getChildren().add(it.button()));
-        VBox sidebar = new VBox(14, brand, brandSub, navBox, who, connStatus, logout);
-        sidebar.setPadding(new Insets(18));
-        sidebar.setPrefWidth(230);
+        VBox accountBox = new VBox(10, accHeader, logout);
+        accountBox.getStyleClass().add("account-box");
+
+        VBox navBox = new VBox(8);
+        items.forEach(it -> {
+            UiMotion.installPressFeedback(it.button());
+            navBox.getChildren().add(it.button());
+        });
+        StackPane navContainer = new StackPane(navIndicator, navBox);
+        StackPane.setAlignment(navContainer, Pos.TOP_LEFT);
+        VBox sidebar = new VBox(16, brand, navContainer, connStatus, accountBox);
+        sidebar.setPadding(new Insets(20));
+        sidebar.setPrefWidth(280);
+        sidebar.setMinWidth(280);
+        sidebar.setMaxWidth(280);
         sidebar.getStyleClass().add("sidebar");
-        VBox.setVgrow(navBox, Priority.ALWAYS);
+        VBox.setVgrow(navContainer, Priority.ALWAYS);
 
         BorderPane root = new BorderPane(content, null, null, null, sidebar);
         Scene scene = new Scene(root, 1280, 800);
         applyCss(scene);
         stage.setScene(scene);
+        Platform.runLater(() -> UiMotion.slideIndicator(navIndicator, items.get(0).button(), false));
+        navBox.widthProperty().addListener((o, a, b) -> {
+            if (nav.getSelectedToggle() instanceof ToggleButton selectedBtn) {
+                UiMotion.slideIndicator(navIndicator, selectedBtn, false);
+            }
+        });
 
         api.setOnReadingNew(ev -> Platform.runLater(() -> {
             dashboard.onReading(ev);
             detail.onRealtimeReading(ev);
         }));
-        api.setOnSensorStatus(ev -> Platform.runLater(dashboard::refresh));
+        api.setOnSensorStatus(ev -> Platform.runLater(() -> dashboard.onSensorStatus(ev)));
         api.setOnAlertRaised(a -> Platform.runLater(() -> {
             dashboard.refresh();
             alerts.refresh();
@@ -214,5 +269,20 @@ public final class ClientApplication extends Application {
         if (url != null) {
             scene.getStylesheets().add(url.toExternalForm());
         }
+    }
+
+    private SVGPath navIcon(String label) {
+        SVGPath icon = new SVGPath();
+        icon.getStyleClass().add("nav-icon");
+        icon.setContent(switch (label) {
+            case "Tổng quan" -> "M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z";
+            case "Chi tiết cảm biến" -> "M3 13h3l3-8 4 14 3-8h5";
+            case "Lịch sử số đo" -> "M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-5v-2h3V6h2z";
+            case "Cảnh báo" -> "M12 2a7 7 0 0 0-7 7v4l-2 3v1h18v-1l-2-3V9a7 7 0 0 0-7-7zm0 20a3 3 0 0 0 3-3H9a3 3 0 0 0 3 3z";
+            default -> "M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z";
+        });
+        icon.setScaleX(0.8);
+        icon.setScaleY(0.8);
+        return icon;
     }
 }
