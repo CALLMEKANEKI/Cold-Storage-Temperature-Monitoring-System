@@ -7,6 +7,9 @@ import com.coldstorage.server.auth.AuthService;
 import com.coldstorage.server.auth.PasswordHasher;
 import com.coldstorage.server.auth.UserBootstrap;
 import com.coldstorage.server.config.DatabaseConfig;
+import com.coldstorage.server.notify.HttpTelegramSender;
+import com.coldstorage.server.notify.TelegramAlertPublisher;
+import com.coldstorage.server.notify.TelegramConfig;
 import com.coldstorage.server.realtime.RealtimePublisher;
 import com.coldstorage.server.repository.AlertRepository;
 import com.coldstorage.server.repository.JdbcAlertRepository;
@@ -105,6 +108,23 @@ public final class ServerApplication {
                 RealtimePublisher publisher =
                     apiServer.events();
 
+                // Tùy chọn: gửi alert.raised sang Telegram khi có cấu hình.
+                TelegramAlertPublisher telegram = null;
+
+                TelegramConfig telegramConfig =
+                    TelegramConfig.fromEnvironment(environment);
+
+                if (telegramConfig.enabled()) {
+
+                    telegram = new TelegramAlertPublisher(
+                        publisher,
+                        new HttpTelegramSender(telegramConfig),
+                        telegramConfig.minSeverity()
+                    );
+
+                    publisher = telegram;
+                }
+
                 AlertEngine alertEngine =
                     new AlertEngine(
                         thresholdRepository,
@@ -131,18 +151,37 @@ public final class ServerApplication {
                     )
                 );
 
+                int maxConnections = Integer.parseInt(
+                    environment.getOrDefault(
+                        "TCP_MAX_CONNECTIONS",
+                        String.valueOf(
+                            TcpServer.DEFAULT_MAX_CONNECTIONS
+                        )
+                    )
+                );
+
                 TcpServer tcpServer = new TcpServer(
                     tcpPort,
                     sensorRepository,
                     messageHandler,
                     clock,
                     alertEngine,
-                    publisher
+                    publisher,
+                    maxConnections
                 );
 
-                apiServer.start();
+                try {
 
-                tcpServer.start();
+                    apiServer.start();
+
+                    tcpServer.start();
+
+                } finally {
+
+                    if (telegram != null) {
+                        telegram.close();
+                    }
+                }
             }
         }
     }
