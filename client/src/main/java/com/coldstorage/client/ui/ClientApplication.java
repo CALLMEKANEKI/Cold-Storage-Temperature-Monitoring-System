@@ -89,7 +89,7 @@ public final class ClientApplication extends Application {
         DashboardView dashboard = new DashboardView(api);
         SensorDetailView detail = new SensorDetailView(api);
         HistoryView history = new HistoryView(api);
-        AlertsView alerts = new AlertsView(api);
+        AlertsView alerts = new AlertsView(api, user);
         ThresholdView threshold = new ThresholdView(api, user);
 
         StackPane content = new StackPane(
