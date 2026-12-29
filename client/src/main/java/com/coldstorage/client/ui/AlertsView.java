@@ -3,6 +3,7 @@ package com.coldstorage.client.ui;
 import com.coldstorage.client.api.DashboardApi;
 import com.coldstorage.client.model.Alert;
 import com.coldstorage.client.model.Sensor;
+import com.coldstorage.client.model.User;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Platform;
@@ -25,6 +26,7 @@ import javafx.scene.layout.VBox;
 /** Màn 05 - Quản lý cảnh báo (Stitch 05): thẻ tổng, bộ lọc 2 hàng rõ ràng, bảng + panel chi tiết. */
 public final class AlertsView {
     private final DashboardApi api;
+    private final boolean canAck;
     private final ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả", "Chưa ACK", "Đã ACK"));
     private final ComboBox<String> severityBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả mức độ", "CRITICAL", "WARNING"));
     private final ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả loại", "HIGH_TEMP", "LOW_TEMP", "SENSOR_OFFLINE", "DATA_ANOMALY"));
@@ -43,8 +45,9 @@ public final class AlertsView {
     private List<Alert> allOpen = List.of();
     private Alert selected;
 
-    public AlertsView(DashboardApi api) {
+    public AlertsView(DashboardApi api, User user) {
         this.api = api;
+        this.canAck = user.role() == User.Role.ADMIN;
         statusBox.setValue("Tất cả");
         severityBox.setValue("Tất cả mức độ");
         typeBox.setValue("Tất cả loại");
@@ -301,13 +304,14 @@ public final class AlertsView {
             + "Thời gian tạo: " + UiFormat.time(a.raisedAt()) + "\n"
             + "Trạng thái xử lý: " + (a.status() == Alert.Status.ACTIVE ? "Chưa xác nhận (Open)" : a.status().name()) + "\n"
             + "Mô tả: " + a.message() + extra);
-        ackBtn.setDisable(a.status() != Alert.Status.ACTIVE);
-        ackBtn.setText(a.status() == Alert.Status.ACTIVE ? "Xác nhận đã xử lý (ACK)" : "Đã xử lý");
+        ackBtn.setDisable(!canAck || a.status() != Alert.Status.ACTIVE);
+        ackBtn.setText(a.status() != Alert.Status.ACTIVE ? "Đã xử lý"
+            : canAck ? "Xác nhận đã xử lý (ACK)" : "Chỉ ADMIN mới ACK được");
     }
 
     private void acknowledge() {
         Alert a = table.getSelectionModel().getSelectedItem();
-        if (a == null) {
+        if (a == null || !canAck) {
             return;
         }
         long id = a.id();
@@ -325,7 +329,14 @@ public final class AlertsView {
 
     private String messageOf(Throwable ex) {
         Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-        return cause.getMessage() == null ? cause.toString() : cause.getMessage();
+        String msg = cause.getMessage() == null ? cause.toString() : cause.getMessage();
+        if (msg.startsWith("HTTP 403")) {
+            return "bạn không có quyền xác nhận cảnh báo (chỉ ADMIN).";
+        }
+        if (msg.startsWith("HTTP 401")) {
+            return "phiên đăng nhập đã hết hạn, hãy đăng nhập lại.";
+        }
+        return msg;
     }
 
     private record RefreshData(List<Sensor> sensors, List<Alert> alerts) {}
