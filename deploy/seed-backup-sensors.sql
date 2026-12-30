@@ -1,6 +1,9 @@
 -- Sensor dự phòng cho S-001 đến S-005 (token demo-token-s001b ... demo-token-s005b).
 -- CHỈ chạy tay khi demo sensor dự phòng, KHÔNG đưa vào migration của Flyway.
--- Chạy (PowerShell): Get-Content .\\seed-backup-sensors.sql | docker exec -i coldstorage-postgres psql -U coldstorage -d coldstorage
+-- Chạy từ thư mục gốc repo, sau khi server bản mới đã khởi động (cột backup_of do migration V4 tạo):
+--   docker cp deploy/seed-backup-sensors.sql coldstorage-postgres:/tmp/seed-backup-sensors.sql
+--   docker exec coldstorage-postgres psql -U coldstorage -d coldstorage -f /tmp/seed-backup-sensors.sql
+-- KHÔNG dùng Get-Content ... | docker exec trên PowerShell: tên sensor tiếng Việt sẽ bị lỗi font.
 -- Dọn:  DELETE FROM sensors WHERE backup_of IS NOT NULL;  (thresholds, readings, alerts xóa theo)
 
 INSERT INTO sensors (id, name, location, auth_token, backup_of)
