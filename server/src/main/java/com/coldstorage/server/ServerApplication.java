@@ -14,6 +14,7 @@ import com.coldstorage.server.realtime.RealtimePublisher;
 import com.coldstorage.server.repository.AlertRepository;
 import com.coldstorage.server.repository.JdbcAlertRepository;
 import com.coldstorage.server.repository.JdbcReadingRepository;
+import com.coldstorage.server.repository.JdbcBackupLinkRepository;
 import com.coldstorage.server.repository.JdbcSensorRepository;
 import com.coldstorage.server.repository.JdbcThresholdRepository;
 import com.coldstorage.server.repository.JdbcUserRepository;
@@ -141,7 +142,8 @@ public final class ServerApplication {
                         readingRepository,
                         clock,
                         alertEngine,
-                        publisher
+                        publisher,
+                        new JdbcBackupLinkRepository(dataSource)
                     );
 
                 int tcpPort = Integer.parseInt(

@@ -62,4 +62,26 @@ class SimulatorConfigTest {
         assertEquals(null, SensorIds.normalize("xyz"));
         assertEquals(null, SensorIds.normalize(null));
     }
+
+    @Test
+    void backupSensorsHaveTheirOwnIdsAndTokens() {
+        assertEquals("S-001B", SensorIds.formatBackup(1));
+        assertEquals("demo-token-s001b", SensorIds.tokenBackup(1));
+        assertEquals("S-002B", SensorIds.normalize("2b"));
+        assertEquals("S-012B", SensorIds.normalize("s-12B"));
+        assertEquals("S-002", SensorIds.normalize("2"));
+    }
+
+    @Test
+    void backupOptionIsOffByDefaultAndSwitchedOnByTheFlag() {
+        assertEquals(false, SimulatorConfig.parse(new String[] {}, Map.of()).backup());
+        assertEquals(true, SimulatorConfig.parse(new String[] {"--backup"}, Map.of()).backup());
+    }
+
+    @Test
+    void hostCanBeAListOfBackupServers() {
+        SimulatorConfig config = SimulatorConfig.parse(new String[] {"--host", "a,b:9001"}, Map.of());
+        assertEquals(2, config.endpoints().size());
+        assertEquals(9001, config.endpoints().get(1).port());
+    }
 }

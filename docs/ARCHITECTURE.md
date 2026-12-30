@@ -176,6 +176,17 @@ Nhiều server dùng chung một PostgreSQL và cùng `JWT_SECRET`, nên token �
 
 Giới hạn: cơ sở dữ liệu là điểm lỗi duy nhất; trạng thái trong bộ nhớ (bộ đếm vi phạm ngưỡng, phiên sensor) không được chia sẻ giữa các server; hai server không nên cùng phục vụ sensor ở chế độ active-active vì sự kiện realtime chỉ gửi tới client đang nối vào đúng server đó. Chạy server dự phòng: profile `ha` trong `deploy/docker-compose.yml` (cùng máy) hoặc `deploy/docker-compose.standby.yml` (máy khác, trỏ `PRIMARY_DB_HOST` tới PostgreSQL của máy chính).
 
+## 5c. Sensor dự phòng
+
+Mỗi sensor chính có thể có một sensor dự phòng (ví dụ `S-001` và `S-001B`, cột `sensors.backup_of`, migration V4). Hai sensor đo cùng một vị trí và đều gửi số đo như sensor bình thường; seed bằng `deploy/seed-backup-sensors.sql`.
+
+- Khi sensor chính còn ONLINE: số đo của sensor dự phòng chỉ được lưu dưới id của chính nó, không sinh cảnh báo.
+- Khi sensor chính OFFLINE (ngắt kết nối hoặc hết phiên): mỗi số đo của sensor dự phòng được lưu thêm dưới id sensor chính, đẩy `reading.new` cho sensor chính và đánh giá cảnh báo nhiệt độ, độ ẩm, cửa theo ngưỡng của sensor chính. Biểu đồ và cảnh báo của sensor chính không bị đứt đoạn.
+- Cảnh báo `SENSOR_OFFLINE` của sensor chính vẫn được sinh (phần cứng chính hỏng cần được xử lý), không bị che bởi sensor dự phòng.
+- Sensor chính ONLINE trở lại thì sensor dự phòng quay về trạng thái chờ.
+
+Giới hạn: khoảng trống tối đa bằng thời gian chờ phiên (30 giây) nếu sensor chính chỉ im lặng mà không ngắt kết nối; sensor dự phòng cũng hiện như một sensor riêng trên màn Tổng quan; ở bản mô phỏng, hai sensor dùng chung bộ sinh số đo nên số đo gần như trùng nhau.
+
 ## 6. Cổng mạng
 
 | Cổng | Giao thức | Dùng cho |

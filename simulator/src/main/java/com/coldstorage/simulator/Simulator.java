@@ -35,15 +35,30 @@ public final class Simulator {
         for (int i = 0; i < config.sensors(); i++) {
             int number = config.start() + i;
             String id = SensorIds.format(number);
+            ReadingGenerator generator = ReadingGenerator.forSensor(number, new Random(random.nextLong()));
             sensors.put(id, new SensorClient(
                     id,
                     SensorIds.token(number),
                     config.endpoints(),
                     config.intervalMs(),
                     clock,
-                    ReadingGenerator.forSensor(number, new Random(random.nextLong())),
+                    generator,
                     new Backoff(new Random(random.nextLong())),
                     executor));
+            if (config.backup()) {
+                // Sensor dự phòng đo cùng một môi trường với sensor chính nên dùng chung bộ sinh số đo
+                // (lệnh heat, door, humid tác động lên cả hai).
+                String backupId = SensorIds.formatBackup(number);
+                sensors.put(backupId, new SensorClient(
+                        backupId,
+                        SensorIds.tokenBackup(number),
+                        config.endpoints(),
+                        config.intervalMs(),
+                        clock,
+                        generator,
+                        new Backoff(new Random(random.nextLong())),
+                        executor));
+            }
         }
     }
 
