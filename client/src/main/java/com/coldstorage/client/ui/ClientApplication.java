@@ -49,11 +49,11 @@ public final class ClientApplication extends Application {
     }
 
     private void showLogin(Stage stage) {
-        LoginView login = new LoginView(prefs, (view, address, useFake, username, password) -> {
-            // B1: một đường lưu địa chỉ duy nhất ở đây; LoginView chỉ parse ô host:port.
-            prefs.saveServerAddress(address);
+        LoginView login = new LoginView(prefs, (view, addresses, useFake, username, password) -> {
+            // B1: một đường lưu địa chỉ duy nhất ở đây; LoginView chỉ parse ô host:port (có thể nhiều server dự phòng).
+            prefs.saveServerAddresses(addresses);
             prefs.saveUseFakeData(useFake);
-            DashboardApi newApi = useFake ? new FakeDashboardApi() : new HttpDashboardApi(address);
+            DashboardApi newApi = useFake ? new FakeDashboardApi() : new HttpDashboardApi(addresses);
             newApi.login(username, password).whenComplete((res, ex) -> Platform.runLater(() -> {
                 if (ex != null) {
                     view.showError(friendly(ex));
@@ -245,7 +245,8 @@ public final class ClientApplication extends Application {
         }));
         api.setOnConnectionStatus(connected -> Platform.runLater(() -> {
             if (connected) {
-                connStatus.setText("● Realtime đã kết nối");
+                String serverLabel = api == null ? "" : api.activeServerLabel();
+                connStatus.setText("● Realtime đã kết nối" + (serverLabel.isEmpty() ? "" : "\n" + serverLabel));
                 connStatus.getStyleClass().setAll("conn-badge", "conn-ok");
                 dashboard.refresh();
                 alerts.refresh();

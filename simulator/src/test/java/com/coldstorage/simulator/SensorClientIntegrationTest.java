@@ -175,6 +175,18 @@ class SensorClientIntegrationTest {
     }
 
     @Test
+    void switchesToBackupServerWhenThePrimaryIsDown() throws Exception {
+        // Cổng 1 trên loopback không có ai nghe nên bị từ chối ngay; server dự phòng là FakeServer.
+        client = new SensorClient("S-001", "demo-token-s001",
+                List.of(new Endpoint("127.0.0.1", 1), new Endpoint("127.0.0.1", server.port())), 50,
+                Clock.systemUTC(), new ReadingGenerator(ReadingGenerator.FREEZER, new Random(1)),
+                new Backoff(new Random(2)), executor);
+        executor.submit(client);
+        await(() -> server.ofType("SENSOR_DATA").size() >= 2, "số đo gửi tới server dự phòng");
+        assertEquals("AUTH", server.received.get(0).type());
+    }
+
+    @Test
     void authenticatesThenStreamsSensorData() throws Exception {
         SensorClient sensor = start(50);
         await(() -> server.received.size() >= 5, "ít nhất 5 message");

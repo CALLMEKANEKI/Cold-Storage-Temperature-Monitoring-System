@@ -1,5 +1,6 @@
 package com.coldstorage.simulator;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -9,7 +10,8 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
 
     public static final String USAGE = """
             Usage: java -jar simulator.jar [options]
-              --host <address>     Server address (default localhost, or env SERVER_HOST)
+              --host <address>     Server address (default localhost, or env SERVER_HOST).
+                       Backup servers: a comma-separated list "hostA,hostB:9001"; the first is preferred
               --port <port>        Server TCP port (default 9000, or env SERVER_PORT)
               --sensors <n>        Number of simulated sensors (default 5)
               --start <number>     Number of the first sensor (default 1; 6 starts at S-006)
@@ -24,6 +26,7 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("--host must not be blank");
         }
+        Endpoint.parseList(host, 9000); // kiểm tra từng địa chỉ trong danh sách
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("--port must be between 1 and 65535, got " + port);
         }
@@ -41,6 +44,11 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
             throw new IllegalArgumentException("--interval-ms must be at least " + MIN_INTERVAL_MS
                     + " (limit of 10 messages per second per sensor in PROTOCOL.md), got " + intervalMs);
         }
+    }
+
+    /** Danh sách server theo thứ tự ưu tiên. --host có thể là "a,b:9001" để có server dự phòng. */
+    public List<Endpoint> endpoints() {
+        return Endpoint.parseList(host, port);
     }
 
     public static SimulatorConfig parse(String[] args, Map<String, String> env) {

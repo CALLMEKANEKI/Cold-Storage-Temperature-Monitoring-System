@@ -115,6 +115,15 @@ silent 2 90
 - Client tự kết nối lại và đồng bộ dữ liệu, không bắt đăng nhập lại; Simulator tự kết nối lại theo backoff.
 - Chỉ trình bày cảnh này nếu đã chạy thử thành công trước đó.
 
+### Cảnh 6b. Server dự phòng (2 phút, tùy chọn)
+
+Chuẩn bị: chạy thêm server dự phòng cùng máy bằng `docker compose --profile full --profile ha up -d --build` (cổng 9001 TCP, 8081 HTTP). Nếu server dự phòng ở máy khác, dùng `docker-compose.standby.yml` (xem mục 5b của `ARCHITECTURE.md`).
+
+- Simulator: `--host 192.168.10.2:9000,192.168.10.2:9001 --sensors 5` (danh sách server, mục đầu được ưu tiên).
+- Client: ô địa chỉ ở màn Đăng nhập gõ `192.168.10.2:8080,192.168.10.2:8081`. Góc dưới trái ghi server đang dùng.
+- Dừng server chính: `docker compose --profile full stop server`. Sau vài giây Simulator in dòng `Switching to backup server`, client chuyển sang server dự phòng, dữ liệu tiếp tục chảy, cùng một cơ sở dữ liệu nên lịch sử và cảnh báo không mất.
+- Mô hình là active-passive theo thứ tự ưu tiên; cơ sở dữ liệu vẫn là điểm lỗi duy nhất (hạn chế đã nêu trong báo cáo).
+
 ### Cảnh 7. Tải nhiều sensor (tùy chọn, 1 phút)
 
 Nếu cần nhắc đến kết quả test tải, chỉ ra tài liệu [`LOAD_TEST.md`](LOAD_TEST.md) (ban đầu chỉ 64/100 sensor kết nối được do thread pool cố định 64 worker; sau khi sửa, 100/100 sensor kết nối được, xem mục 10).

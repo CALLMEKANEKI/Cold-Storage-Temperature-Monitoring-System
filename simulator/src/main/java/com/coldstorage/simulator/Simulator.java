@@ -38,8 +38,7 @@ public final class Simulator {
             sensors.put(id, new SensorClient(
                     id,
                     SensorIds.token(number),
-                    config.host(),
-                    config.port(),
+                    config.endpoints(),
                     config.intervalMs(),
                     clock,
                     ReadingGenerator.forSensor(number, new Random(random.nextLong())),
@@ -55,8 +54,8 @@ public final class Simulator {
     public void start() {
         String first = sensors.keySet().iterator().next();
         String last = sensors.keySet().stream().reduce((x, y) -> y).orElse(first);
-        LOG.info("Starting {} sensor(s) {}..{} against {}:{}, interval {} ms",
-                sensors.size(), first, last, config.host(), config.port(), config.intervalMs());
+        LOG.info("Starting {} sensor(s) {}..{} against {}, interval {} ms",
+                sensors.size(), first, last, config.endpoints(), config.intervalMs());
         sensors.values().forEach(executor::execute);
     }
 

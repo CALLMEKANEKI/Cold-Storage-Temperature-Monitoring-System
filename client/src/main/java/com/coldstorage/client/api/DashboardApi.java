@@ -46,6 +46,11 @@ public interface DashboardApi extends AutoCloseable {
     /** Thông báo trạng thái kết nối realtime (true = đã kết nối, false = mất kết nối). */
     default void setOnConnectionStatus(Consumer<Boolean> handler) {}
 
+    /** Địa chỉ server đang dùng (host:port); rỗng nếu không áp dụng (dữ liệu giả). */
+    default String activeServerLabel() {
+        return "";
+    }
+
     void startRealtime();
 
     void stopRealtime();

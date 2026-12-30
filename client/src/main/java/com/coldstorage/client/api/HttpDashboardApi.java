@@ -35,7 +35,8 @@ import java.util.function.Consumer;
 
 /** Bản nối server thật: REST HttpClient.sendAsync + WebSocket ping 25s, reconnect backoff 1s..30s. */
 public final class HttpDashboardApi implements DashboardApi {
-    private final ServerAddress address;
+    private final List<ServerAddress> addresses;
+    private final java.util.concurrent.atomic.AtomicInteger activeIndex = new java.util.concurrent.atomic.AtomicInteger();
     private final HttpClient http = HttpClient.newHttpClient();
     private final ObjectMapper mapper = new ObjectMapper()
         .registerModule(new JavaTimeModule())
@@ -54,12 +55,73 @@ public final class HttpDashboardApi implements DashboardApi {
     private Consumer<Boolean> onConnectionStatus = connected -> {};
 
     public HttpDashboardApi(ServerAddress address) {
-        this.address = address;
+        this(List.of(address));
+    }
+
+    /** Danh sách server theo thứ tự ưu tiên; khi server đang dùng không kết nối được thì chuyển sang server kế tiếp. */
+    public HttpDashboardApi(List<ServerAddress> addresses) {
+        if (addresses == null || addresses.isEmpty()) {
+            throw new IllegalArgumentException("Cần ít nhất một địa chỉ server");
+        }
+        this.addresses = List.copyOf(addresses);
+    }
+
+    private ServerAddress address() {
+        return addresses.get(activeIndex.get());
+    }
+
+    @Override
+    public String activeServerLabel() {
+        return address().toString();
+    }
+
+    /** Chuyển sang server kế tiếp (vòng tròn) nếu failed vẫn là server đang dùng. Trả về true nếu có server khác để thử. */
+    private boolean failOver(ServerAddress failed) {
+        if (addresses.size() < 2) {
+            return false;
+        }
+        int current = activeIndex.get();
+        if (addresses.get(current).equals(failed)) {
+            activeIndex.compareAndSet(current, (current + 1) % addresses.size());
+        }
+        return true;
+    }
+
+    /** Lỗi do không nối được tới server (khác với server trả mã lỗi HTTP). */
+    static boolean isConnectionFailure(Throwable error) {
+        Throwable cause = error;
+        while (cause != null) {
+            if (cause instanceof java.io.IOException) {
+                return true;
+            }
+            cause = cause.getCause() == cause ? null : cause.getCause();
+        }
+        return false;
     }
 
     private <T> CompletableFuture<T> req(String method, String path, Object body, TypeReference<T> type) {
+        return reqAttempt(method, path, body, type, 0);
+    }
+
+    private <T> CompletableFuture<T> reqAttempt(String method, String path, Object body, TypeReference<T> type, int attempt) {
+        ServerAddress target = address();
+        return send(target, method, path, body, type)
+            .handle((java.util.function.BiFunction<T, Throwable, CompletableFuture<T>>) (value, error) -> {
+                if (error == null) {
+                    return CompletableFuture.completedFuture(value);
+                }
+                if (isConnectionFailure(error) && attempt + 1 < addresses.size() && failOver(target)) {
+                    return reqAttempt(method, path, body, type, attempt + 1);
+                }
+                return CompletableFuture.<T>failedFuture(error);
+            })
+            .thenCompose(future -> future);
+    }
+
+    private <T> CompletableFuture<T> send(ServerAddress target, String method, String path, Object body,
+                                          TypeReference<T> type) {
         try {
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(address.apiBaseUrl() + path))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target.apiBaseUrl() + path))
                 .header("Accept", "application/json");
             if (token != null) {
                 builder.header("Authorization", "Bearer " + token);
@@ -234,8 +296,9 @@ public final class HttpDashboardApi implements DashboardApi {
                 return;
             }
             reconnectScheduled.set(false);
+            ServerAddress socketTarget = address();
             HttpClient.newHttpClient().newWebSocketBuilder()
-                .buildAsync(address.webSocketUri(token == null ? "" : token), new WebSocket.Listener() {
+                .buildAsync(socketTarget.webSocketUri(token == null ? "" : token), new WebSocket.Listener() {
                     private final StringBuilder buffer = new StringBuilder();
 
                     @Override
@@ -277,6 +340,8 @@ public final class HttpDashboardApi implements DashboardApi {
                     ).whenComplete((v, err) -> onConnectionStatus.accept(true));
                 })
                 .exceptionally(error -> {
+                    // Không nối được WebSocket: thử server dự phòng ở lần kết nối lại kế tiếp.
+                    failOver(socketTarget);
                     scheduleReconnect();
                     return null;
                 });
