@@ -63,7 +63,7 @@ class CommandProcessorTest {
     @Test
     void helpListsEveryCommand() {
         String help = processor.execute("help").output();
-        for (String word : new String[] {"list", "heat", "spike", "offline", "silent", "bad", "quit"}) {
+        for (String word : new String[] {"list", "heat", "spike", "door", "humid", "offline", "silent", "bad", "quit"}) {
             assertTrue(help.contains(word), "help thiếu lệnh " + word);
         }
     }

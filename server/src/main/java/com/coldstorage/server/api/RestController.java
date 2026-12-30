@@ -30,7 +30,8 @@ final class RestController {
     private static final int MAX_POINTS = 2000;
     private static final Set<String> INTERVALS = Set.of("raw", "1m", "5m", "1h");
     private static final Set<String> ALERT_STATUSES = Set.of("ACTIVE", "ACKNOWLEDGED", "RESOLVED");
-    private static final Set<String> ALERT_TYPES = Set.of("HIGH_TEMP", "LOW_TEMP", "SENSOR_OFFLINE", "DATA_ANOMALY");
+    private static final Set<String> ALERT_TYPES = Set.of("HIGH_TEMP", "LOW_TEMP", "SENSOR_OFFLINE", "DATA_ANOMALY",
+            "HUMIDITY_HIGH", "HUMIDITY_LOW", "DOOR_OPEN");
     private static final BigDecimal TEMP_LIMIT = new BigDecimal("1000");
     private static final BigDecimal HYSTERESIS_MAX = new BigDecimal("99.9");
 

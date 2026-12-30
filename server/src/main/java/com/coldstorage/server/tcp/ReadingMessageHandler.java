@@ -160,6 +160,14 @@ public final class ReadingMessageHandler
                 receivedAt
             );
 
+            alertService.onEnvironment(
+                sensorId,
+                humidity,
+                doorOpen,
+                message.ts(),
+                receivedAt
+            );
+
         } catch (SQLException | RuntimeException e) {
 
             // Reading đã lưu; lỗi của Alert Engine không được làm hỏng phiên sensor.

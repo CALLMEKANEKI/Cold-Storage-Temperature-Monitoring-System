@@ -34,6 +34,8 @@ Tên sensor là `S-001`, token là `demo-token-s001` (khớp `V2__seed_demo_data
 | `list` | Trạng thái, số message đã gửi/ACK từng sensor | |
 | `heat <id> <deltaC> <giây>` | Cộng thêm nhiệt độ trong một khoảng thời gian | `HIGH_TEMP` sau 2 số đo vượt ngưỡng |
 | `spike <id> <deltaC>` | Một số đo nhảy vọt | `DATA_ANOMALY` (SPIKE) nếu chênh quá 10°C |
+| `door <id> <giây>` | Mở cửa trong một khoảng thời gian (mặc định cửa luôn đóng) | `DOOR_OPEN` sau 60 giây mở liên tục (ví dụ `door 1 90`) |
+| `humid <id> <phần trăm> <giây>` | Báo độ ẩm cố định trong một khoảng thời gian (độ ẩm bình thường 50-80 %) | `HUMIDITY_HIGH` nếu trên 85 %, `HUMIDITY_LOW` nếu dưới 30 % (ví dụ `humid 1 95 30`) |
 | `offline <id> <giây>` | Ngắt kết nối rồi nằm im, sau đó kết nối lại | Sensor chuyển OFFLINE ngay (sensor.status); KHÔNG sinh cảnh báo SENSOR_OFFLINE vì kết nối bị đóng chứ chưa hết phiên |
 | `silent <id> <giây>` | Giữ kết nối nhưng không gửi gì | Sau 30 giây server đóng kết nối, sensor ở yên ngoài cho hết thời gian rồi mới kết nối lại: OFFLINE + `SENSOR_OFFLINE` (CRITICAL), RESOLVED khi AUTH lại. Dùng `silent <id> 90` để quan sát được ~1 phút |
 | `bad <id> json` | Gửi dòng không phải JSON | `INVALID_JSON` |

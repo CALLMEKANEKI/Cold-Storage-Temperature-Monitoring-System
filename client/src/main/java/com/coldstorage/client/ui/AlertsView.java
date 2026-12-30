@@ -29,7 +29,8 @@ public final class AlertsView {
     private final boolean canAck;
     private final ComboBox<String> statusBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả", "Chưa ACK", "Đã ACK"));
     private final ComboBox<String> severityBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả mức độ", "CRITICAL", "WARNING"));
-    private final ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả loại", "HIGH_TEMP", "LOW_TEMP", "SENSOR_OFFLINE", "DATA_ANOMALY"));
+    private final ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList("Tất cả loại", "HIGH_TEMP", "LOW_TEMP", "SENSOR_OFFLINE", "DATA_ANOMALY",
+        "HUMIDITY_HIGH", "HUMIDITY_LOW", "DOOR_OPEN"));
     private final ComboBox<String> sensorBox = new ComboBox<>();
     private final TableView<Alert> table = new TableView<>();
     private final Label status = new Label();

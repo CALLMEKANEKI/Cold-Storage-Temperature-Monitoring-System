@@ -5,7 +5,8 @@ import java.util.Random;
 
 /**
  * Sinh số đo giả lập cho một sensor: dao động quanh giá trị trung bình (random walk có hồi về trung bình),
- * kèm độ ẩm, cửa mở ngẫu nhiên, và các tác động gây lỗi (tăng nhiệt kéo dài, nhảy vọt một lần).
+ * kèm độ ẩm ổn định trong 50-80 %, cửa luôn đóng, và các tác động gây lỗi do người điều khiển chủ động:
+ * tăng nhiệt kéo dài, nhảy vọt một lần, mở cửa trong một khoảng thời gian, ép độ ẩm về một giá trị.
  */
 public final class ReadingGenerator {
 
@@ -14,7 +15,6 @@ public final class ReadingGenerator {
     /** Kho mát quanh 4°C. */
     public static final Profile CHILLER = new Profile(4.0, 1.0);
 
-    static final double DOOR_PROBABILITY = 0.05;
     static final double DOOR_BUMP = 0.4;
     static final double HUMIDITY_MIN = 50.0;
     static final double HUMIDITY_MAX = 80.0;
@@ -29,6 +29,9 @@ public final class ReadingGenerator {
     private double heatDelta;
     private Instant heatUntil = Instant.EPOCH;
     private Double pendingSpike;
+    private Instant doorOpenUntil = Instant.EPOCH;
+    private double forcedHumidity;
+    private Instant humidityUntil = Instant.EPOCH;
 
     public ReadingGenerator(Profile profile, Random random) {
         this.profile = profile;
@@ -47,7 +50,7 @@ public final class ReadingGenerator {
         value = clamp(value + reversion + noise, profile.mean() - profile.amplitude(), profile.mean() + profile.amplitude());
 
         double temperature = value;
-        boolean doorOpen = random.nextDouble() < DOOR_PROBABILITY;
+        boolean doorOpen = now.isBefore(doorOpenUntil);
         if (doorOpen) {
             temperature += DOOR_BUMP;
         }
@@ -59,7 +62,8 @@ public final class ReadingGenerator {
             pendingSpike = null;
         }
         humidity = clamp(humidity + random.nextGaussian() * 0.8, HUMIDITY_MIN, HUMIDITY_MAX);
-        return new Reading(round2(temperature), round2(humidity), doorOpen);
+        double reportedHumidity = now.isBefore(humidityUntil) ? forcedHumidity : humidity;
+        return new Reading(round2(temperature), round2(reportedHumidity), doorOpen);
     }
 
     /** Cộng thêm deltaC vào mọi số đo cho tới thời điểm until. */
@@ -71,6 +75,17 @@ public final class ReadingGenerator {
     /** Số đo kế tiếp nhảy vọt thêm deltaC, chỉ một lần. */
     public synchronized void spike(double deltaC) {
         this.pendingSpike = deltaC;
+    }
+
+    /** Giữ cửa mở cho tới thời điểm until; hết thời gian cửa tự đóng. */
+    public synchronized void openDoor(Instant until) {
+        this.doorOpenUntil = until;
+    }
+
+    /** Báo độ ẩm cố định bằng value cho tới thời điểm until (value nằm trong [0, 100]). */
+    public synchronized void forceHumidity(double value, Instant until) {
+        this.forcedHumidity = value;
+        this.humidityUntil = until;
     }
 
     private static double clamp(double v, double min, double max) {
