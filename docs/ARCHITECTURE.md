@@ -170,6 +170,12 @@ sequenceDiagram
 
 Sơ đồ ERD và mô tả bảng nằm trong [`DB_SCHEMA.md`](DB_SCHEMA.md). Bốn bảng nghiệp vụ: `sensors`, `thresholds`, `readings`, `alerts`, cùng bảng `users`. Mỗi sensor chỉ có tối đa một cảnh báo đang mở (chưa RESOLVED) cho mỗi loại `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE`, được bảo đảm bằng unique index một phần `uq_alerts_open_state`; server bỏ qua lỗi `23505` khi hai luồng cùng sinh cảnh báo. `DATA_ANOMALY` là sự kiện rời rạc nên không nằm trong ràng buộc này (chỉ bị giới hạn 1 cảnh báo mỗi sensor mỗi 60 giây).
 
+## 5b. Server dự phòng (active-passive)
+
+Nhiều server dùng chung một PostgreSQL và cùng `JWT_SECRET`, nên token đăng nhập có giá trị ở mọi server. Simulator (`--host a,b`) và client (ô địa chỉ `a:8080,b:8081`) nhận danh sách server theo thứ tự ưu tiên: kết nối server đầu tiên, chỉ khi không nối được mới chuyển sang server kế tiếp (vòng tròn) và ở lại đó cho tới khi nó cũng lỗi. Nhờ vậy sensor và client luôn ở cùng một server nên client không bỏ lỡ sự kiện realtime. Server chính chạy lại không tự kéo sensor và client quay về.
+
+Giới hạn: cơ sở dữ liệu là điểm lỗi duy nhất; trạng thái trong bộ nhớ (bộ đếm vi phạm ngưỡng, phiên sensor) không được chia sẻ giữa các server; hai server không nên cùng phục vụ sensor ở chế độ active-active vì sự kiện realtime chỉ gửi tới client đang nối vào đúng server đó. Chạy server dự phòng: profile `ha` trong `deploy/docker-compose.yml` (cùng máy) hoặc `deploy/docker-compose.standby.yml` (máy khác, trỏ `PRIMARY_DB_HOST` tới PostgreSQL của máy chính).
+
 ## 6. Cổng mạng
 
 | Cổng | Giao thức | Dùng cho |

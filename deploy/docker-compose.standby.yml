@@ -1,0 +1,34 @@
+# Server dự phòng chạy trên MỘT MÁY KHÁC, dùng chung PostgreSQL của máy chạy server chính.
+# Cần deploy/.env có cùng JWT_SECRET, POSTGRES_PASSWORD, ADMIN_PASSWORD, VIEWER_PASSWORD với máy chính,
+# cùng HUMIDITY_MAX, HUMIDITY_MIN, DOOR_OPEN_LIMIT_SECONDS nếu máy chính có đổi các ngưỡng này,
+# và thêm PRIMARY_DB_HOST=<IP máy chạy PostgreSQL> (cổng 5432 của máy đó phải mở firewall).
+# Chạy (trong thư mục deploy):  docker compose -f docker-compose.standby.yml up -d --build
+services:
+  server-standby:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: coldstorage-server-standby
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: ${PRIMARY_DB_HOST:?Cần đặt PRIMARY_DB_HOST trong deploy/.env (IP máy chạy PostgreSQL)}
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-coldstorage}
+      POSTGRES_USER: ${POSTGRES_USER:-coldstorage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Cần đặt POSTGRES_PASSWORD trong deploy/.env}
+      TCP_PORT: "9000"
+      HTTP_PORT: "8080"
+      TCP_MAX_CONNECTIONS: ${TCP_MAX_CONNECTIONS:-256}
+      HUMIDITY_MAX: ${HUMIDITY_MAX:-85}
+      HUMIDITY_MIN: ${HUMIDITY_MIN:-30}
+      DOOR_OPEN_LIMIT_SECONDS: ${DOOR_OPEN_LIMIT_SECONDS:-60}
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+      JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET trong deploy/.env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Cần đặt ADMIN_PASSWORD trong deploy/.env}
+      VIEWER_USERNAME: ${VIEWER_USERNAME:-viewer}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Cần đặt VIEWER_PASSWORD trong deploy/.env}
+    ports:
+      - "9000:9000"
+      - "8080:8080"

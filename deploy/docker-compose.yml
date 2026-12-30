@@ -1,5 +1,6 @@
 # Chỉ PostgreSQL (server chạy bằng Maven trên máy):  cd deploy && cp .env.example .env && docker compose up -d
 # Cả stack (PostgreSQL + server):                     docker compose --profile full up -d --build
+# Thêm server dự phòng cùng máy:                       docker compose --profile full --profile ha up -d --build
 services:
   postgres:
     image: postgres:16
@@ -19,7 +20,7 @@ services:
       timeout: 3s
       retries: 10
 
-  server:
+  server: &server-base
     profiles: ["full"]
     build:
       context: ..
@@ -52,6 +53,22 @@ services:
     ports:
       - "${TCP_PORT:-9000}:9000"
       - "${HTTP_PORT:-8080}:8080"
+
+  # Server dự phòng (active-passive): cùng cơ sở dữ liệu và cùng JWT_SECRET với server chính.
+  # Chạy: docker compose --profile full --profile ha up -d --build   (cổng 9001 TCP và 8081 HTTP/WebSocket)
+  # Client và Simulator được cấu hình danh sách server, tự chuyển sang server này khi server chính ngừng.
+  server2:
+    <<: *server-base
+    profiles: ["ha"]
+    container_name: coldstorage-server2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      server:
+        condition: service_started
+    ports:
+      - "${TCP_PORT2:-9001}:9000"
+      - "${HTTP_PORT2:-8081}:8080"
 
 volumes:
   pgdata:

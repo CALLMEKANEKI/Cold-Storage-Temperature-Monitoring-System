@@ -19,6 +19,17 @@ class ServerAddressTest {
         assertEquals(ServerAddress.DEFAULT_TEXT, ServerAddress.parse("").toString());
         assertEquals(ServerAddress.DEFAULT_TEXT, ServerAddress.parse(null).toString());
     }
+    @Test void parsesBackupServerList() {
+        var list = ServerAddress.parseList("192.168.10.2:8080, 192.168.10.3:8080;192.168.10.2:8080");
+        assertEquals(2, list.size());
+        assertEquals("192.168.10.2:8080", list.get(0).toString());
+        assertEquals("192.168.10.3:8080", list.get(1).toString());
+        assertEquals("192.168.10.2:8080,192.168.10.3:8080", ServerAddress.joinList(list));
+    }
+    @Test void blankServerListFallsBackToDefault() {
+        assertEquals(java.util.List.of(ServerAddress.parse(ServerAddress.DEFAULT_TEXT)), ServerAddress.parseList("  "));
+        assertThrows(IllegalArgumentException.class, () -> ServerAddress.parseList("a:8080, wrong"));
+    }
     @Test void rejectsBadPort() {
         assertThrows(IllegalArgumentException.class, () -> ServerAddress.parse("localhost:99999"));
         assertThrows(IllegalArgumentException.class, () -> ServerAddress.parse("localhost"));

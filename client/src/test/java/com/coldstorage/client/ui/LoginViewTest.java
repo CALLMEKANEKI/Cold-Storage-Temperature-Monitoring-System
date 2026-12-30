@@ -19,6 +19,13 @@ class LoginViewTest {
     }
 
     @Test
+    void backupServersAreParsedInPriorityOrder() {
+        var list = LoginView.parseServerAddresses("10.0.0.1:8080,10.0.0.2:8081");
+        assertEquals(2, list.size());
+        assertEquals(8081, list.get(1).port());
+    }
+
+    @Test
     void serverAddressAlwaysParsedFromUserInput() {
         // B1: dù tick dữ liệu giả, địa chỉ người dùng nhập vẫn được parse đúng, không ghi đè thành localhost:8080.
         ServerAddress addr = LoginView.parseServerAddress("192.168.1.10:8080");

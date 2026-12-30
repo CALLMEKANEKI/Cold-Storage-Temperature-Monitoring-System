@@ -17,6 +17,20 @@ public final class ClientPreferences {
         }
     }
 
+    /** Danh sách server (ưu tiên theo thứ tự); chuỗi lưu cũ chỉ có một địa chỉ vẫn đọc được. */
+    public java.util.List<ServerAddress> serverAddresses() {
+        String value = prefs.get(KEY_SERVER, ServerAddress.DEFAULT_TEXT);
+        try {
+            return ServerAddress.parseList(value);
+        } catch (IllegalArgumentException e) {
+            return ServerAddress.parseList(ServerAddress.DEFAULT_TEXT);
+        }
+    }
+
+    public void saveServerAddresses(java.util.List<ServerAddress> addresses) {
+        prefs.put(KEY_SERVER, ServerAddress.joinList(addresses));
+    }
+
     public void saveServerAddress(ServerAddress address) {
         prefs.put(KEY_SERVER, address.toString());
     }

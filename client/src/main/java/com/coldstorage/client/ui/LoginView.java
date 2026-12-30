@@ -17,7 +17,7 @@ import javafx.scene.layout.VBox;
 /** Màn 01 - Đăng nhập (Stitch 01): card 460px căn giữa, banner lỗi, ô server nhớ bằng Preferences. */
 public final class LoginView {
     public interface Handler {
-        void onLogin(LoginView view, ServerAddress address, boolean useFake, String username, String password);
+        void onLogin(LoginView view, java.util.List<ServerAddress> addresses, boolean useFake, String username, String password);
     }
 
     private final TextField serverField = new TextField();
@@ -30,7 +30,7 @@ public final class LoginView {
     private final Node root;
 
     public LoginView(ClientPreferences prefs, Handler handler) {
-        serverField.setText(prefs.serverAddress().toString());
+        serverField.setText(ServerAddress.joinList(prefs.serverAddresses()));
         serverField.setPromptText("localhost:8080");
         fakeBox.setSelected(prefs.useFakeData());
         // B1: ô địa chỉ luôn nhập được kể cả khi tick dữ liệu giả (không disable).
@@ -99,16 +99,16 @@ public final class LoginView {
             showError(error.get());
             return;
         }
-        ServerAddress address;
+        java.util.List<ServerAddress> addresses;
         try {
-            address = parseServerAddress(serverField.getText());
+            addresses = parseServerAddresses(serverField.getText());
         } catch (IllegalArgumentException ex) {
             showError(ex.getMessage());
             return;
         }
         clearError();
         setBusy(true);
-        handler.onLogin(this, address, fakeBox.isSelected(), username, password);
+        handler.onLogin(this, addresses, fakeBox.isSelected(), username, password);
     }
 
     public void showError(String message) {
@@ -137,6 +137,11 @@ public final class LoginView {
     /** B1: một đường parse địa chỉ duy nhất cho toàn client; mặc định duy nhất localhost:8080. */
     static ServerAddress parseServerAddress(String text) {
         return ServerAddress.parse(text);
+    }
+
+    /** Nhiều server dự phòng ngăn cách bằng dấu phẩy; server đầu tiên được ưu tiên. */
+    static java.util.List<ServerAddress> parseServerAddresses(String text) {
+        return ServerAddress.parseList(text);
     }
 
     static Optional<String> validateLogin(String username, String password) {

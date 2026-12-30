@@ -39,8 +39,8 @@ public final class SensorClient implements Runnable {
 
     private final String sensorId;
     private final String token;
-    private final String host;
-    private final int port;
+    private final java.util.List<Endpoint> endpoints;
+    private final java.util.concurrent.atomic.AtomicInteger endpointIndex = new java.util.concurrent.atomic.AtomicInteger();
     private final long intervalMs;
     private final Clock clock;
     private final ReadingGenerator generator;
@@ -63,10 +63,19 @@ public final class SensorClient implements Runnable {
 
     public SensorClient(String sensorId, String token, String host, int port, long intervalMs, Clock clock,
                         ReadingGenerator generator, Backoff backoff, ExecutorService executor) {
+        this(sensorId, token, java.util.List.of(new Endpoint(host, port)), intervalMs, clock, generator, backoff,
+                executor);
+    }
+
+    /** Nhiều server: kết nối server đầu tiên; không kết nối được thì lần thử kế tiếp dùng server dự phòng. */
+    public SensorClient(String sensorId, String token, java.util.List<Endpoint> endpoints, long intervalMs,
+                        Clock clock, ReadingGenerator generator, Backoff backoff, ExecutorService executor) {
+        if (endpoints == null || endpoints.isEmpty()) {
+            throw new IllegalArgumentException("at least one server endpoint is required");
+        }
         this.sensorId = sensorId;
         this.token = token;
-        this.host = host;
-        this.port = port;
+        this.endpoints = java.util.List.copyOf(endpoints);
         this.intervalMs = intervalMs;
         this.clock = clock;
         this.generator = generator;
@@ -206,12 +215,16 @@ public final class SensorClient implements Runnable {
     private void runSession() throws InterruptedException {
         state = "CONNECTING";
         Socket socket = new Socket();
+        Endpoint target = endpoints.get(endpointIndex.get());
+        String host = target.host();
+        int port = target.port();
         try {
             socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
             socket.setTcpNoDelay(true);
         } catch (IOException e) {
             LOG.warn("[{}] Cannot connect to {}:{} ({})", sensorId, host, port, e.toString());
             closeQuietly(socket);
+            failOver(target);
             return;
         }
 
@@ -252,6 +265,20 @@ public final class SensorClient implements Runnable {
                 current = null;
             }
             LOG.info("[{}] Disconnected", sensorId);
+        }
+    }
+
+    /** Server vừa không nối được: lần thử kế tiếp dùng server dự phòng (vòng tròn). */
+    private void failOver(Endpoint failed) {
+        if (endpoints.size() < 2) {
+            return;
+        }
+        int current = endpointIndex.get();
+        if (endpoints.get(current).equals(failed)) {
+            int next = (current + 1) % endpoints.size();
+            if (endpointIndex.compareAndSet(current, next)) {
+                LOG.warn("[{}] Switching to backup server {}", sensorId, endpoints.get(next));
+            }
         }
     }
 

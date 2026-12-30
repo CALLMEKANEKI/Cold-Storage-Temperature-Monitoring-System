@@ -17,7 +17,7 @@ java -jar simulator/target/simulator-1.0.0-SNAPSHOT.jar --host 192.168.1.10 --se
 
 | Tùy chọn | Mặc định | Ý nghĩa |
 |---|---|---|
-| `--host` | `localhost` (hoặc biến `SERVER_HOST`) | Địa chỉ server |
+| `--host` | `localhost` (hoặc biến `SERVER_HOST`) | Địa chỉ server. Có thể là danh sách server dự phòng `hostA,hostB:9001` (mục đầu ưu tiên; mục không ghi cổng dùng `--port`); không nối được server đang dùng thì chuyển sang server kế tiếp |
 | `--port` | `9000` (hoặc biến `SERVER_PORT`) | Cổng TCP của server |
 | `--sensors` | `5` | Số sensor |
 | `--start` | `1` | Số thứ tự sensor đầu tiên (`6` bắt đầu từ `S-006`) |
