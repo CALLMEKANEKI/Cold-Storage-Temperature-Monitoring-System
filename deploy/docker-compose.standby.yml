@@ -1,5 +1,6 @@
 # Server dự phòng chạy trên MỘT MÁY KHÁC, dùng chung PostgreSQL của máy chạy server chính.
 # Cần deploy/.env có cùng JWT_SECRET, POSTGRES_PASSWORD, ADMIN_PASSWORD, VIEWER_PASSWORD với máy chính,
+# cùng HUMIDITY_MAX, HUMIDITY_MIN, DOOR_OPEN_LIMIT_SECONDS nếu máy chính có đổi các ngưỡng này,
 # và thêm PRIMARY_DB_HOST=<IP máy chạy PostgreSQL> (cổng 5432 của máy đó phải mở firewall).
 # Chạy (trong thư mục deploy):  docker compose -f docker-compose.standby.yml up -d --build
 services:
@@ -18,6 +19,9 @@ services:
       TCP_PORT: "9000"
       HTTP_PORT: "8080"
       TCP_MAX_CONNECTIONS: ${TCP_MAX_CONNECTIONS:-256}
+      HUMIDITY_MAX: ${HUMIDITY_MAX:-85}
+      HUMIDITY_MIN: ${HUMIDITY_MIN:-30}
+      DOOR_OPEN_LIMIT_SECONDS: ${DOOR_OPEN_LIMIT_SECONDS:-60}
       TELEGRAM_BOT_TOKEN: ""
       TELEGRAM_CHAT_ID: ""
       JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET trong deploy/.env}

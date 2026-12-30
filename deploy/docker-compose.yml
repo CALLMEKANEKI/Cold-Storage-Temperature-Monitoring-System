@@ -55,7 +55,7 @@ services:
       - "${HTTP_PORT:-8080}:8080"
 
   # Server dự phòng (active-passive): cùng cơ sở dữ liệu và cùng JWT_SECRET với server chính.
-  # Chạy: docker compose --profile ha up -d --build   (cổng 9001 TCP và 8081 HTTP/WebSocket)
+  # Chạy: docker compose --profile full --profile ha up -d --build   (cổng 9001 TCP và 8081 HTTP/WebSocket)
   # Client và Simulator được cấu hình danh sách server, tự chuyển sang server này khi server chính ngừng.
   server2:
     <<: *server-base
