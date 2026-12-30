@@ -136,6 +136,8 @@ public final class ClientApplication extends Application {
             node.setVisible(true);
             node.setManaged(true);
             node.toFront();
+            // Màn hình có nền đặc: giữ lớp thông báo đẩy luôn nằm trên.
+            toasts.toFront();
             UiMotion.enterScreen(node);
 
             if (nav.getSelectedToggle() instanceof ToggleButton selectedBtn) {
