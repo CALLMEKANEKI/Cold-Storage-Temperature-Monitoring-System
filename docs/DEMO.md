@@ -107,6 +107,14 @@ Chuẩn bị: nạp `deploy/seed-backup-sensors.sql` (một lần) rồi chạy 
 - Cùng lúc `heat 1 8 120` vẫn sinh `HIGH_TEMP` cho S-001 nhờ số đo của sensor dự phòng.
 - Tắt cả hai (`offline 1 60` và `offline 1B 60`) thì S-001 mất dữ liệu.
 
+### Cảnh 4d. Thông báo đẩy và chấm đỏ (1 phút)
+
+Khi server sinh cảnh báo mới (ví dụ `heat 1 8 120`), client không cần đang mở màn Cảnh báo:
+
+- Mục "Cảnh báo" ở thanh bên hiện chấm đỏ và đổi chữ thành "Cảnh báo (n)" với n là số cảnh báo ACTIVE.
+- Một thẻ thông báo trượt hiện ở góc trên phải (tối đa 3 thẻ, tự tắt sau 8 giây, bấm vào để mở màn Cảnh báo).
+- ACK hết cảnh báo thì chấm đỏ biến mất. Đăng nhập lại hoặc mất kết nối rồi nối lại thì số được tải lại từ server, không bật thông báo cho cảnh báo cũ.
+
 ### Cảnh 5. Sensor mất tín hiệu (2 phút)
 
 ```

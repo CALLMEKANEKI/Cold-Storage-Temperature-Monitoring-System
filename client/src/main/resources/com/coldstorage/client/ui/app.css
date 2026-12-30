@@ -355,3 +355,29 @@
 .scroll-bar .thumb { -fx-background-color: #CBD5E1; -fx-background-radius: 6; }
 .scroll-bar .thumb:hover { -fx-background-color: #94A3B8; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; -fx-background-color: transparent; }
+
+/* Chấm đỏ và thông báo đẩy cho cảnh báo mới */
+.nav-alert-dot {
+    -fx-fill: #EF4444;
+    -fx-stroke: #0F172A;
+    -fx-stroke-width: 1.5;
+    -fx-translate-x: 6;
+    -fx-translate-y: -4;
+}
+.nav-btn-alert {
+    -fx-text-fill: #FCA5A5;
+    -fx-font-weight: bold;
+}
+.toast {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-width: 0 0 0 5;
+    -fx-padding: 10 14;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.35), 14, 0.2, 0, 4);
+    -fx-cursor: hand;
+}
+.toast-warning { -fx-border-color: #F59E0B; }
+.toast-critical { -fx-border-color: #DC2626; }
+.toast-title { -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #0F172A; }
+.toast-body { -fx-font-size: 13px; -fx-text-fill: #334155; }

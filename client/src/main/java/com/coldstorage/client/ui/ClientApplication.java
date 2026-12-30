@@ -5,6 +5,7 @@ import com.coldstorage.client.api.FakeDashboardApi;
 import com.coldstorage.client.api.HttpDashboardApi;
 import com.coldstorage.client.config.ClientPreferences;
 import com.coldstorage.client.config.ServerAddress;
+import com.coldstorage.client.model.Alert;
 import com.coldstorage.client.model.User;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -95,7 +96,18 @@ public final class ClientApplication extends Application {
         StackPane content = new StackPane(
             dashboard.getRoot(), detail.getRoot(), history.getRoot(), alerts.getRoot(), threshold.getRoot());
         content.getStyleClass().add("screen");
+        // Thông báo đẩy (toast) góc trên phải màn hình nội dung khi có cảnh báo mới.
+        VBox toasts = new VBox(8);
+        toasts.setAlignment(Pos.TOP_RIGHT);
+        toasts.setPickOnBounds(false);
+        toasts.setPadding(new Insets(16));
+        toasts.setMaxSize(javafx.scene.layout.Region.USE_PREF_SIZE, javafx.scene.layout.Region.USE_PREF_SIZE);
+        StackPane.setAlignment(toasts, Pos.TOP_RIGHT);
+        content.getChildren().add(toasts);
         for (Node screen : content.getChildren()) {
+            if (screen == toasts) {
+                continue;
+            }
             boolean isDash = screen == dashboard.getRoot();
             screen.setVisible(isDash);
             screen.setManaged(isDash);
@@ -124,6 +136,8 @@ public final class ClientApplication extends Application {
             node.setVisible(true);
             node.setManaged(true);
             node.toFront();
+            // Màn hình có nền đặc: giữ lớp thông báo đẩy luôn nằm trên.
+            toasts.toFront();
             UiMotion.enterScreen(node);
 
             if (nav.getSelectedToggle() instanceof ToggleButton selectedBtn) {
@@ -156,9 +170,60 @@ public final class ClientApplication extends Application {
         navItem.apply("Tổng quan", dashboard.getRoot());
         navItem.apply("Chi tiết cảm biến", detail.getRoot());
         navItem.apply("Lịch sử số đo", history.getRoot());
-        navItem.apply("Cảnh báo", alerts.getRoot());
+        NavItem alertsNav = navItem.apply("Cảnh báo", alerts.getRoot());
         navItem.apply("Cấu hình ngưỡng", threshold.getRoot());
         items.get(0).button().setSelected(true);
+
+        // Chấm đỏ + số cảnh báo chưa xác nhận trên mục "Cảnh báo".
+        AlertBadgeModel badge = new AlertBadgeModel();
+        javafx.scene.shape.Circle redDot = new javafx.scene.shape.Circle(5);
+        redDot.getStyleClass().add("nav-alert-dot");
+        redDot.setMouseTransparent(true);
+        redDot.setVisible(false);
+        StackPane.setAlignment(redDot, Pos.TOP_RIGHT);
+        alertsNav.button().setGraphic(new StackPane(navIcon("Cảnh báo"), redDot));
+        Runnable renderBadge = () -> {
+            int n = badge.count();
+            redDot.setVisible(n > 0);
+            alertsNav.button().setText(n > 0 ? "Cảnh báo (" + n + ")" : "Cảnh báo");
+            if (n > 0) {
+                if (!alertsNav.button().getStyleClass().contains("nav-btn-alert")) {
+                    alertsNav.button().getStyleClass().add("nav-btn-alert");
+                }
+            } else {
+                alertsNav.button().getStyleClass().remove("nav-btn-alert");
+            }
+        };
+        java.util.function.Consumer<Alert> pushToast = a -> {
+            Label title = new Label((a.severity() == Alert.Severity.CRITICAL ? "NGHIÊM TRỌNG · " : "Cảnh báo · ")
+                + a.sensorId());
+            title.getStyleClass().add("toast-title");
+            Label body = new Label(a.message() == null ? a.type().name() : a.message());
+            body.getStyleClass().add("toast-body");
+            body.setWrapText(true);
+            VBox toast = new VBox(2, title, body);
+            toast.getStyleClass().addAll("toast", a.severity() == Alert.Severity.CRITICAL ? "toast-critical" : "toast-warning");
+            toast.setMaxWidth(340);
+            toast.setOnMouseClicked(e -> {
+                toasts.getChildren().remove(toast);
+                alertsNav.button().setSelected(true);
+                show.accept(alerts.getRoot());
+            });
+            toasts.getChildren().add(0, toast);
+            while (toasts.getChildren().size() > 3) {
+                toasts.getChildren().remove(toasts.getChildren().size() - 1);
+            }
+            javafx.animation.PauseTransition hide = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(8));
+            hide.setOnFinished(e -> toasts.getChildren().remove(toast));
+            hide.play();
+        };
+        Runnable reloadBadge = () -> api.alerts("ACTIVE", null, null, null, null, 1, 100)
+            .thenAccept(page -> Platform.runLater(() -> {
+                if (api != null) {
+                    badge.replace(page.items());
+                    renderBadge.run();
+                }
+            }));
 
         dashboard.setIsActive(() -> activeScreen[0] == dashboard.getRoot() && api != null);
         dashboard.setOnSensorSelected(id -> {
@@ -236,10 +301,16 @@ public final class ClientApplication extends Application {
         }));
         api.setOnSensorStatus(ev -> Platform.runLater(() -> dashboard.onSensorStatus(ev)));
         api.setOnAlertRaised(a -> Platform.runLater(() -> {
+            if (badge.onRaised(a)) {
+                pushToast.accept(a);
+            }
+            renderBadge.run();
             dashboard.refresh();
             alerts.refresh();
         }));
         api.setOnAlertUpdated(a -> Platform.runLater(() -> {
+            badge.onUpdated(a);
+            renderBadge.run();
             dashboard.refresh();
             alerts.refresh();
         }));
@@ -250,6 +321,7 @@ public final class ClientApplication extends Application {
                 connStatus.getStyleClass().setAll("conn-badge", "conn-ok");
                 dashboard.refresh();
                 alerts.refresh();
+                reloadBadge.run();
                 if (activeScreen[0] == detail.getRoot()) {
                     detail.load();
                 } else if (activeScreen[0] == history.getRoot()) {
@@ -261,6 +333,7 @@ public final class ClientApplication extends Application {
             }
         }));
         api.startRealtime();
+        reloadBadge.run();
         dashboard.setFakeRealtime(useFake);
         dashboard.refresh();
     }
