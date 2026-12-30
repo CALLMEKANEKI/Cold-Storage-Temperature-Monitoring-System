@@ -98,6 +98,15 @@ door 2 90
 - `door 2 90`: S-002 mở cửa 90 giây; sau 60 giây mở liên tục sinh `DOOR_OPEN` (WARNING), đóng cửa thì tự RESOLVED.
 - Ngưỡng dùng chung, đổi bằng biến môi trường server `HUMIDITY_MAX`, `HUMIDITY_MIN`, `DOOR_OPEN_LIMIT_SECONDS`.
 
+### Cảnh 4c. Sensor dự phòng (2 phút, tùy chọn)
+
+Chuẩn bị: nạp `deploy/seed-backup-sensors.sql` (một lần) rồi chạy Simulator thêm `--backup`: mỗi sensor có thêm bản dự phòng `S-001B` đến `S-005B` (màn Tổng quan có 10 thẻ).
+
+- `offline 1 60`: ngắt S-001 trong 60 giây. Server ghi số đo của `S-001B` như số đo của S-001: thẻ S-001 vẫn nhận số đo mới và biểu đồ không đứt, trong khi sensor chính hiện OFFLINE.
+- Với `offline` (ngắt kết nối) sensor chính OFFLINE ngay và không sinh cảnh báo `SENSOR_OFFLINE`; muốn có cả cảnh báo, dùng `silent 1 90`.
+- Cùng lúc `heat 1 8 120` vẫn sinh `HIGH_TEMP` cho S-001 nhờ số đo của sensor dự phòng.
+- Tắt cả hai (`offline 1 60` và `offline 1B 60`) thì S-001 mất dữ liệu.
+
 ### Cảnh 5. Sensor mất tín hiệu (2 phút)
 
 ```

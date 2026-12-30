@@ -20,6 +20,7 @@ java -jar simulator/target/simulator-1.0.0-SNAPSHOT.jar --host 192.168.1.10 --se
 | `--host` | `localhost` (hoặc biến `SERVER_HOST`) | Địa chỉ server. Có thể là danh sách server dự phòng `hostA,hostB:9001` (mục đầu ưu tiên; mục không ghi cổng dùng `--port`); không nối được server đang dùng thì chuyển sang server kế tiếp |
 | `--port` | `9000` (hoặc biến `SERVER_PORT`) | Cổng TCP của server |
 | `--sensors` | `5` | Số sensor |
+| `--backup` | tắt | Chạy thêm sensor dự phòng `S-00nB` cho mỗi sensor (cần nạp `deploy/seed-backup-sensors.sql`); hai sensor dùng chung môi trường nên `heat`, `door`, `humid` tác động lên cả hai; dùng `offline 1B 60` để ngắt riêng sensor dự phòng |
 | `--start` | `1` | Số thứ tự sensor đầu tiên (`6` bắt đầu từ `S-006`) |
 | `--interval-ms` | `2000` | Chu kỳ gửi số đo, tối thiểu 100 |
 

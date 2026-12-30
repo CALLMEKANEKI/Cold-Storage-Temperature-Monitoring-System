@@ -75,6 +75,7 @@ erDiagram
 |---|---|---|
 | `users` | Tài khoản web dashboard | `role`: `ADMIN` (toàn quyền) hoặc `VIEWER` (chỉ xem). `password_hash` là BCrypt |
 | `sensors` | Danh sách cảm biến | `auth_token` dùng cho `AUTH` qua TCP. Đồ án lưu plain text; hệ thống thật phải băm. `status`/`last_seen_at` do server cập nhật theo phiên TCP |
+| `sensors` (cột `backup_of`) | Từ V4: nếu có giá trị, sensor này là bản dự phòng của sensor chính có id đó (xem `ARCHITECTURE.md` mục 5c) | |
 | `thresholds` | Ngưỡng theo từng sensor (1-1) | Mặc định `-25 … -15`, `breach_count = 2`, `hysteresis = 0.5`. Ràng buộc `min_temp < max_temp` |
 | `readings` | Số đo | `UNIQUE (sensor_id, measured_at)`: chống ghi trùng. Ghi bằng `INSERT ... ON CONFLICT DO NOTHING` |
 | `alerts` | Cảnh báo | Vòng đời `ACTIVE → ACKNOWLEDGED → RESOLVED` (xem `PROTOCOL.md` mục 9). `reason` chỉ dùng cho `DATA_ANOMALY` |

@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Cấu hình dòng lệnh của simulator. Tùy chọn dòng lệnh ưu tiên hơn biến môi trường.
  */
-public record SimulatorConfig(String host, int port, int sensors, int start, long intervalMs) {
+public record SimulatorConfig(String host, int port, int sensors, int start, long intervalMs, boolean backup) {
 
     public static final String USAGE = """
             Usage: java -jar simulator.jar [options]
@@ -16,8 +16,14 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
               --sensors <n>        Number of simulated sensors (default 5)
               --start <number>     Number of the first sensor (default 1; 6 starts at S-006)
               --interval-ms <ms>   Interval between readings, minimum 100 (default 2000)
+              --backup             Also run a backup sensor S-00nB for each sensor (seed: deploy/seed-backup-sensors.sql)
               --help               Show this help
             """;
+
+    /** Cấu hình không có sensor dự phòng. */
+    public SimulatorConfig(String host, int port, int sensors, int start, long intervalMs) {
+        this(host, port, sensors, start, intervalMs, false);
+    }
 
     static final int MAX_SENSOR_NUMBER = 999;
     static final long MIN_INTERVAL_MS = 100;
@@ -57,6 +63,7 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
         int sensors = 5;
         int start = 1;
         long intervalMs = 2000;
+        boolean backup = false;
 
         for (int i = 0; i < args.length; i++) {
             String option = args[i];
@@ -66,10 +73,11 @@ public record SimulatorConfig(String host, int port, int sensors, int start, lon
                 case "--sensors" -> sensors = number(option, value(args, ++i, option));
                 case "--start" -> start = number(option, value(args, ++i, option));
                 case "--interval-ms" -> intervalMs = number(option, value(args, ++i, option));
+                case "--backup" -> backup = true;
                 default -> throw new IllegalArgumentException("Unknown option: " + option);
             }
         }
-        return new SimulatorConfig(host, port, sensors, start, intervalMs);
+        return new SimulatorConfig(host, port, sensors, start, intervalMs, backup);
     }
 
     private static String value(String[] args, int index, String option) {
