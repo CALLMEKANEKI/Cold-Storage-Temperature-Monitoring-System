@@ -97,6 +97,8 @@ Server đọc cấu hình từ **biến môi trường** (không tự đọc fil
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | xem `.env.example` | Bắt buộc khi bảng `users` trống; mật khẩu lưu dưới dạng BCrypt hash |
 | `VIEWER_USERNAME`, `VIEWER_PASSWORD` | xem `.env.example` | Tài khoản viewer tùy chọn; phải cung cấp đồng thời cả hai biến |
 | `JWT_SECRET` | (bắt buộc) | Khóa ký JWT HS256, tối thiểu 32 byte; token hết hạn sau 8 giờ |
+| `HUMIDITY_MAX`, `HUMIDITY_MIN` | `85`, `30` | Ngưỡng độ ẩm (%) sinh `HUMIDITY_HIGH`, `HUMIDITY_LOW`; dùng chung cho mọi sensor |
+| `DOOR_OPEN_LIMIT_SECONDS` | `60` | Cửa mở liên tục từ số giây này thì sinh `DOOR_OPEN` |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | (trống = tắt) | Bật gửi cảnh báo mới sang Telegram khi đặt cả hai biến |
 | `TELEGRAM_MIN_SEVERITY` | `WARNING` | `WARNING` gửi mọi cảnh báo mới, `CRITICAL` chỉ gửi mức CRITICAL |
 
