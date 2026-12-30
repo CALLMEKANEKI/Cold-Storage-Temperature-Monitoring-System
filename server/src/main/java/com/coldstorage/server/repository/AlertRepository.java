@@ -12,7 +12,10 @@ public interface AlertRepository {
         HIGH_TEMP,
         LOW_TEMP,
         SENSOR_OFFLINE,
-        DATA_ANOMALY
+        DATA_ANOMALY,
+        HUMIDITY_HIGH,
+        HUMIDITY_LOW,
+        DOOR_OPEN
     }
 
     enum Severity {

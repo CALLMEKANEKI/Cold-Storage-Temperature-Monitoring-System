@@ -85,6 +85,16 @@ public final class SensorClient implements Runnable {
         generator.heat(deltaC, now().plus(duration));
     }
 
+    /** Mở cửa trong khoảng thời gian duration (số đo mang doorOpen = true). */
+    public void openDoor(Duration duration) {
+        generator.openDoor(now().plus(duration));
+    }
+
+    /** Báo độ ẩm cố định percent trong khoảng thời gian duration. */
+    public void humidity(double percent, Duration duration) {
+        generator.forceHumidity(percent, now().plus(duration));
+    }
+
     /** Số đo kế tiếp nhảy vọt thêm deltaC (một lần). */
     public void spike(double deltaC) {
         generator.spike(deltaC);

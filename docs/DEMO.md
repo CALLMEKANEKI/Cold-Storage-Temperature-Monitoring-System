@@ -87,6 +87,17 @@ bad 3 value
 - Mỗi sensor tối đa một cảnh báo `DATA_ANOMALY` mỗi 60 giây: nếu lệnh thứ hai chạy sát lệnh đầu thì cảnh báo thứ hai không xuất hiện, đó là hành vi đúng. Cách nhau hơn 60 giây, hoặc dùng sensor khác như trên.
 - `DATA_ANOMALY` không tự RESOLVED: bấm ACK để chuyển thẳng sang RESOLVED (cảnh báo biến mất khỏi danh sách đang mở).
 
+### Cảnh 4b. Độ ẩm và cửa mở (2 phút)
+
+```
+humid 1 95 30
+door 2 90
+```
+
+- `humid 1 95 30`: S-001 báo độ ẩm 95 % trong 30 giây, vượt 85 % nên sinh `HUMIDITY_HIGH` (CRITICAL vì vượt từ 10 điểm trở lên). Hết 30 giây độ ẩm về bình thường thì cảnh báo tự RESOLVED.
+- `door 2 90`: S-002 mở cửa 90 giây; sau 60 giây mở liên tục sinh `DOOR_OPEN` (WARNING), đóng cửa thì tự RESOLVED.
+- Ngưỡng dùng chung, đổi bằng biến môi trường server `HUMIDITY_MAX`, `HUMIDITY_MIN`, `DOOR_OPEN_LIMIT_SECONDS`.
+
 ### Cảnh 5. Sensor mất tín hiệu (2 phút)
 
 ```

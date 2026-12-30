@@ -21,6 +21,8 @@ public final class CommandProcessor {
               list                              show the state of every sensor
               heat <id> <deltaC> <seconds>      add deltaC to the temperature for a while (e.g. heat 1 8 30)
               spike <id> <deltaC>               next reading jumps by deltaC once (e.g. spike 1 15)
+              door <id> <seconds>               open the door for a while (e.g. door 1 90 -> DOOR_OPEN after 60 s)
+              humid <id> <percent> <seconds>    report a fixed humidity for a while (e.g. humid 1 95 30)
               offline <id> <seconds>            drop the connection and stay away, then reconnect
               silent <id> <seconds>             keep the connection but send nothing
               bad <id> <json|version|type|range|value>  send one malformed message
@@ -47,6 +49,8 @@ public final class CommandProcessor {
                 case "quit", "exit" -> new Result("Stopping...", true);
                 case "heat" -> heat(parts);
                 case "spike" -> spike(parts);
+                case "door" -> door(parts);
+                case "humid" -> humid(parts);
                 case "offline" -> offline(parts);
                 case "silent" -> silent(parts);
                 case "bad" -> bad(parts);
@@ -72,6 +76,26 @@ public final class CommandProcessor {
         double delta = decimal(parts[2]);
         targets.forEach(sensor -> sensor.spike(delta));
         return ok(names(targets) + ": next reading jumps by " + delta + " C");
+    }
+
+    private Result door(String[] parts) {
+        requireArgs(parts, 3, "door <id> <seconds>");
+        List<SensorClient> targets = targets(parts[1]);
+        long seconds = positiveSeconds(parts[2]);
+        targets.forEach(sensor -> sensor.openDoor(Duration.ofSeconds(seconds)));
+        return ok(names(targets) + ": door open for " + seconds + " s");
+    }
+
+    private Result humid(String[] parts) {
+        requireArgs(parts, 4, "humid <id> <percent> <seconds>");
+        List<SensorClient> targets = targets(parts[1]);
+        double percent = decimal(parts[2]);
+        if (percent < 0 || percent > 100) {
+            throw new IllegalArgumentException("percent must be between 0 and 100: " + parts[2]);
+        }
+        long seconds = positiveSeconds(parts[3]);
+        targets.forEach(sensor -> sensor.humidity(percent, Duration.ofSeconds(seconds)));
+        return ok(names(targets) + ": humidity " + percent + " % for " + seconds + " s");
     }
 
     private Result offline(String[] parts) {

@@ -1,6 +1,7 @@
 package com.coldstorage.simulator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -61,17 +62,29 @@ class ReadingGeneratorTest {
     }
 
     @Test
-    void doorOpensRoughlyFivePercentOfTheTime() {
+    void doorStaysClosedUnlessOpenedOnPurpose() {
         ReadingGenerator generator = ReadingGenerator.forSensor(1, new Random(6));
-        int open = 0;
-        int total = 20_000;
-        for (int i = 0; i < total; i++) {
-            if (generator.next(NOW).doorOpen()) {
-                open++;
-            }
+        for (int i = 0; i < 2_000; i++) {
+            assertFalse(generator.next(NOW).doorOpen());
         }
-        double fraction = open / (double) total;
-        assertTrue(fraction > 0.03 && fraction < 0.07, "tỉ lệ cửa mở " + fraction);
+    }
+
+    @Test
+    void doorIsOpenOnlyUntilTheGivenTime() {
+        ReadingGenerator generator = ReadingGenerator.forSensor(1, new Random(6));
+        generator.openDoor(NOW.plusSeconds(10));
+        assertTrue(generator.next(NOW).doorOpen());
+        assertTrue(generator.next(NOW.plusSeconds(9)).doorOpen());
+        assertFalse(generator.next(NOW.plusSeconds(10)).doorOpen());
+    }
+
+    @Test
+    void forcedHumidityIsReportedOnlyForTheGivenTime() {
+        ReadingGenerator generator = ReadingGenerator.forSensor(1, new Random(6));
+        generator.forceHumidity(95.0, NOW.plusSeconds(10));
+        assertEquals(95.0, generator.next(NOW).humidity(), 1e-9);
+        assertEquals(95.0, generator.next(NOW.plusSeconds(9)).humidity(), 1e-9);
+        assertTrue(generator.next(NOW.plusSeconds(10)).humidity() <= 80.0);
     }
 
     @Test

@@ -66,6 +66,52 @@ public final class AlertEngine
     private final Map<String, Instant> lastAnomalyAt =
         new ConcurrentHashMap<>();
 
+    /** Quy tắc cảnh báo môi trường (độ ẩm, cửa), đọc từ biến môi trường, dùng chung cho mọi sensor. */
+    public record EnvironmentRules(BigDecimal humidityMax, BigDecimal humidityMin, long doorOpenLimitSeconds) {
+
+        /** Chênh lệch so với ngưỡng để cảnh báo độ ẩm tự đóng (tránh nhấp nháy). */
+        static final BigDecimal HUMIDITY_HYSTERESIS = new BigDecimal("2");
+        /** Vượt ngưỡng độ ẩm từ mức này trở lên là CRITICAL. */
+        static final BigDecimal HUMIDITY_CRITICAL_DIFFERENCE = new BigDecimal("10");
+
+        public static EnvironmentRules defaults() {
+            return new EnvironmentRules(new BigDecimal("85"), new BigDecimal("30"), 60);
+        }
+
+        public static EnvironmentRules fromEnv(Map<String, String> env) {
+            EnvironmentRules d = defaults();
+            return new EnvironmentRules(
+                decimal(env.get("HUMIDITY_MAX"), d.humidityMax()),
+                decimal(env.get("HUMIDITY_MIN"), d.humidityMin()),
+                (long) decimal(env.get("DOOR_OPEN_LIMIT_SECONDS"),
+                    BigDecimal.valueOf(d.doorOpenLimitSeconds())).intValue());
+        }
+
+        private static BigDecimal decimal(String text, BigDecimal fallback) {
+            if (text == null || text.isBlank()) {
+                return fallback;
+            }
+            try {
+                return new BigDecimal(text.trim());
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+    }
+
+    private static final class EnvironmentState {
+        private boolean synced;
+        private boolean humidityHighHandled;
+        private boolean humidityLowHandled;
+        private boolean doorHandled;
+        private Instant doorOpenSince;
+    }
+
+    private final EnvironmentRules environmentRules;
+
+    private final Map<String, EnvironmentState> environmentStates =
+        new ConcurrentHashMap<>();
+
     private final Object[] locks =
         new Object[LOCK_COUNT];
 
@@ -74,6 +120,24 @@ public final class AlertEngine
         AlertRepository alertRepository,
         RealtimePublisher publisher
     ) {
+
+        this(
+            thresholdRepository,
+            alertRepository,
+            publisher,
+            EnvironmentRules.fromEnv(System.getenv())
+        );
+    }
+
+    public AlertEngine(
+        ThresholdRepository thresholdRepository,
+        AlertRepository alertRepository,
+        RealtimePublisher publisher,
+        EnvironmentRules environmentRules
+    ) {
+
+        this.environmentRules =
+            Objects.requireNonNull(environmentRules);
 
         this.thresholdRepository =
             Objects.requireNonNull(thresholdRepository);
@@ -150,6 +214,169 @@ public final class AlertEngine
                 threshold,
                 state
             );
+        }
+    }
+
+    @Override
+    public void onEnvironment(
+        String sensorId,
+        BigDecimal humidity,
+        boolean doorOpen,
+        Instant measuredAt,
+        Instant receivedAt
+    ) throws SQLException {
+
+        Objects.requireNonNull(sensorId);
+        Objects.requireNonNull(measuredAt);
+        Objects.requireNonNull(receivedAt);
+
+        // Cùng quy tắc tuổi số đo như onReading: số đo cũ hoặc lệch giờ quá nhiều không được đánh giá.
+        if (
+            measuredAt.isBefore(receivedAt.minusSeconds(MAX_READING_AGE_SECONDS))
+                || measuredAt.isAfter(receivedAt.plusSeconds(MAX_CLOCK_SKEW_SECONDS))
+        ) {
+            return;
+        }
+
+        synchronized (lockFor(sensorId)) {
+
+            EnvironmentState env = environmentStates.computeIfAbsent(
+                sensorId, id -> new EnvironmentState());
+
+            boolean firstLook = !env.synced;
+
+            env.synced = true;
+
+            evaluateHumidity(sensorId, humidity, receivedAt, env, firstLook);
+
+            evaluateDoor(sensorId, doorOpen, measuredAt, receivedAt, env, firstLook);
+        }
+    }
+
+    private void evaluateHumidity(
+        String sensorId,
+        BigDecimal humidity,
+        Instant occurredAt,
+        EnvironmentState env,
+        boolean firstLook
+    ) throws SQLException {
+
+        if (humidity == null) {
+            return;
+        }
+
+        BigDecimal max = environmentRules.humidityMax();
+        BigDecimal min = environmentRules.humidityMin();
+        BigDecimal hysteresis = EnvironmentRules.HUMIDITY_HYSTERESIS;
+
+        if (humidity.compareTo(max) > 0) {
+
+            if (!env.humidityHighHandled) {
+
+                BigDecimal difference = humidity.subtract(max);
+
+                raise(new NewAlert(
+                    sensorId,
+                    Type.HUMIDITY_HIGH,
+                    difference.compareTo(EnvironmentRules.HUMIDITY_CRITICAL_DIFFERENCE) >= 0
+                        ? Severity.CRITICAL
+                        : Severity.WARNING,
+                    sensorId + ": độ ẩm " + humidity.toPlainString()
+                        + "% vượt ngưỡng tối đa " + max.toPlainString() + "%",
+                    humidity,
+                    max,
+                    occurredAt
+                ));
+
+                env.humidityHighHandled = true;
+            }
+
+        } else if (humidity.compareTo(max.subtract(hysteresis)) <= 0
+            && (env.humidityHighHandled || firstLook)) {
+
+            resolve(sensorId, Type.HUMIDITY_HIGH, occurredAt);
+
+            env.humidityHighHandled = false;
+        }
+
+        if (humidity.compareTo(min) < 0) {
+
+            if (!env.humidityLowHandled) {
+
+                BigDecimal difference = min.subtract(humidity);
+
+                raise(new NewAlert(
+                    sensorId,
+                    Type.HUMIDITY_LOW,
+                    difference.compareTo(EnvironmentRules.HUMIDITY_CRITICAL_DIFFERENCE) >= 0
+                        ? Severity.CRITICAL
+                        : Severity.WARNING,
+                    sensorId + ": độ ẩm " + humidity.toPlainString()
+                        + "% thấp hơn ngưỡng tối thiểu " + min.toPlainString() + "%",
+                    humidity,
+                    min,
+                    occurredAt
+                ));
+
+                env.humidityLowHandled = true;
+            }
+
+        } else if (humidity.compareTo(min.add(hysteresis)) >= 0
+            && (env.humidityLowHandled || firstLook)) {
+
+            resolve(sensorId, Type.HUMIDITY_LOW, occurredAt);
+
+            env.humidityLowHandled = false;
+        }
+    }
+
+    private void evaluateDoor(
+        String sensorId,
+        boolean doorOpen,
+        Instant measuredAt,
+        Instant occurredAt,
+        EnvironmentState env,
+        boolean firstLook
+    ) throws SQLException {
+
+        if (!doorOpen) {
+
+            env.doorOpenSince = null;
+
+            if (env.doorHandled || firstLook) {
+
+                resolve(sensorId, Type.DOOR_OPEN, occurredAt);
+
+                env.doorHandled = false;
+            }
+
+            return;
+        }
+
+        if (env.doorOpenSince == null) {
+            env.doorOpenSince = measuredAt;
+        }
+
+        long openSeconds = Math.max(
+            0,
+            measuredAt.getEpochSecond() - env.doorOpenSince.getEpochSecond()
+        );
+
+        long limit = environmentRules.doorOpenLimitSeconds();
+
+        if (openSeconds >= limit && !env.doorHandled) {
+
+            raise(new NewAlert(
+                sensorId,
+                Type.DOOR_OPEN,
+                Severity.WARNING,
+                sensorId + ": cửa mở quá " + limit + " giây",
+                BigDecimal.valueOf(openSeconds),
+                BigDecimal.valueOf(limit),
+                occurredAt
+            ));
+
+            env.doorHandled = true;
         }
     }
 

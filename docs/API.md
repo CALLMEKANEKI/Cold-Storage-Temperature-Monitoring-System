@@ -158,7 +158,7 @@ Ràng buộc: `minTemp < maxTemp`; `breachCount` từ 1 đến 10; `hysteresis >
 | Query | Mô tả |
 |---|---|
 | `status` | `ACTIVE`, `ACKNOWLEDGED`, `RESOLVED` (có thể truyền nhiều giá trị, cách nhau bằng dấu phẩy) |
-| `type` | `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE`, `DATA_ANOMALY` |
+| `type` | `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE`, `DATA_ANOMALY`, `HUMIDITY_HIGH`, `HUMIDITY_LOW`, `DOOR_OPEN` |
 | `sensorId` | Lọc theo sensor |
 | `from`, `to` | Lọc theo `raisedAt` |
 | `page`, `size` | Phân trang. Sắp xếp mới nhất trước |
@@ -198,7 +198,7 @@ Không có body. Hành vi:
 
 | Loại cảnh báo | Chuyển trạng thái |
 |---|---|
-| `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE` | `ACTIVE → ACKNOWLEDGED` (vẫn mở cho đến khi điều kiện hết, lúc đó tự `RESOLVED`) |
+| `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE`, `HUMIDITY_HIGH`, `HUMIDITY_LOW`, `DOOR_OPEN` | `ACTIVE → ACKNOWLEDGED` (vẫn mở cho đến khi điều kiện hết, lúc đó tự `RESOLVED`) |
 | `DATA_ANOMALY` | `ACTIVE → RESOLVED` |
 
 Response 200: đối tượng cảnh báo sau khi cập nhật. Cảnh báo đã `RESOLVED`/`ACKNOWLEDGED`: 409 `CONFLICT`.

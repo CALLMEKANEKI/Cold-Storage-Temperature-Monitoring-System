@@ -5,7 +5,7 @@ import java.time.Instant;
 public record Alert(long id, String sensorId, Type type, Severity severity, Status status,
                     String message, String reason, Double value, Double threshold,
                     Instant raisedAt, Instant acknowledgedAt, String acknowledgedBy, Instant resolvedAt) {
-    public enum Type { HIGH_TEMP, LOW_TEMP, SENSOR_OFFLINE, DATA_ANOMALY }
+    public enum Type { HIGH_TEMP, LOW_TEMP, SENSOR_OFFLINE, DATA_ANOMALY, HUMIDITY_HIGH, HUMIDITY_LOW, DOOR_OPEN }
     public enum Severity { WARNING, CRITICAL }
     public enum Status { ACTIVE, ACKNOWLEDGED, RESOLVED }
 

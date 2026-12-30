@@ -81,7 +81,7 @@ erDiagram
 
 ## 4. Ràng buộc quan trọng cho BE
 
-- **Một cảnh báo mở cho mỗi (sensor, loại):** index duy nhất từng phần `uq_alerts_open_state` áp dụng cho `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE` khi `status <> 'RESOLVED'`. Nếu `INSERT` bị `unique_violation` (SQLSTATE `23505`), nghĩa là đã có cảnh báo mở: bỏ qua, **không** coi là lỗi.
+- **Một cảnh báo mở cho mỗi (sensor, loại):** index duy nhất từng phần `uq_alerts_open_state` áp dụng cho `HIGH_TEMP`, `LOW_TEMP`, `SENSOR_OFFLINE`, `HUMIDITY_HIGH`, `HUMIDITY_LOW`, `DOOR_OPEN` (từ migration V3) khi `status <> 'RESOLVED'`. Nếu `INSERT` bị `unique_violation` (SQLSTATE `23505`), nghĩa là đã có cảnh báo mở: bỏ qua, **không** coi là lỗi.
 - `DATA_ANOMALY` không bị ràng buộc trên; giới hạn 1 cảnh báo/sensor/60 giây xử lý ở tầng ứng dụng.
 - Xóa sensor sẽ xóa theo `readings`, `alerts`, `thresholds` (`ON DELETE CASCADE`).
 

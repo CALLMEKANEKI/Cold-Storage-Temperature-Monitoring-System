@@ -40,6 +40,20 @@ public interface AlertService {
         // Optional anomaly handling.
     }
 
+    /**
+     * Độ ẩm và trạng thái cửa của một số đo đã lưu -> HUMIDITY_HIGH, HUMIDITY_LOW, DOOR_OPEN.
+     * humidity có thể null (sensor không gửi độ ẩm).
+     */
+    default void onEnvironment(
+        String sensorId,
+        BigDecimal humidity,
+        boolean doorOpen,
+        Instant measuredAt,
+        Instant receivedAt
+    ) throws SQLException {
+        // Optional environment evaluation.
+    }
+
     default void resetSensor(String sensorId) {
         // Optional state reset.
     }

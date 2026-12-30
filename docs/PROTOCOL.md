@@ -172,6 +172,11 @@ Ngưỡng lấy từ bảng `thresholds` theo từng sensor. Bộ đếm vi ph�
 | `LOW_TEMP` | `breachCount` số đo liên tiếp có `temperature < minTemp`, và chưa có cảnh báo mở cùng loại | `temperature >= minTemp + hysteresis` |
 | `SENSOR_OFFLINE` | Phiên hết hạn (mục 6) | Sensor `AUTH` thành công trở lại, status về `ONLINE` |
 | `DATA_ANOMALY` | Xem bảng dưới | Không tự resolve; `POST /alerts/{id}/ack` chuyển thẳng sang `RESOLVED` |
+| `HUMIDITY_HIGH` | Một số đo có `humidity > HUMIDITY_MAX` (mặc định 85 %) | `humidity <= HUMIDITY_MAX − 2` |
+| `HUMIDITY_LOW` | Một số đo có `humidity < HUMIDITY_MIN` (mặc định 30 %) | `humidity >= HUMIDITY_MIN + 2` |
+| `DOOR_OPEN` | `doorOpen = true` liên tục từ `DOOR_OPEN_LIMIT_SECONDS` giây (mặc định 60) tính theo `ts` của các số đo | Số đo có `doorOpen = false` |
+
+Quy tắc môi trường dùng chung cho mọi sensor và cấu hình bằng biến môi trường của server: `HUMIDITY_MAX`, `HUMIDITY_MIN`, `DOOR_OPEN_LIMIT_SECONDS`. Số đo không có `humidity` thì bỏ qua phần độ ẩm. `HUMIDITY_*` là `CRITICAL` nếu vượt ngưỡng từ 10 điểm phần trăm trở lên, ngược lại `WARNING`; `DOOR_OPEN` luôn `WARNING`.
 
 **Mức độ (severity):** `HIGH_TEMP`/`LOW_TEMP` là `WARNING` nếu vượt ngưỡng dưới 5°C, `CRITICAL` nếu từ 5°C trở lên (xác định lúc sinh, không nâng cấp sau đó). `SENSOR_OFFLINE` luôn `CRITICAL`. `DATA_ANOMALY` luôn `WARNING`.
 
